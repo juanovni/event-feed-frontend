@@ -32,6 +32,10 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
   const router = useRouter();
   const user = useAuthStore(state => state.user);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [promoterCode, setPromoterCode] = useState("");
+  const [promoter, setPromoter] = useState<{ code: string; name: string } | null>(null);
+  const [promoterChecking, setPromoterChecking] = useState(false);
+  const [promoterError, setPromoterError] = useState("");
   const [step, setStep] = useState<"tickets" | "details">("tickets");
   const [billing, setBilling] = useState({
     name: "", email: "", phone: "", documentType: "cedula", documentNumber: "", billingName: "",
@@ -42,8 +46,23 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
       setBilling({ name, email: user?.email ?? "", phone: user?.phone ?? "", documentType: "cedula", documentNumber: "", billingName: name });
       setStep("tickets");
       setTermsAccepted(false);
+      setPromoterCode(new URLSearchParams(window.location.search).get("ref")?.trim().slice(0, 64) ?? "");
     }
   }, [open, user?.name, user?.lastName, user?.email, user?.phone]);
+  useEffect(() => {
+    let active = true;
+    const code = promoterCode.trim();
+    setPromoter(null); setPromoterError("");
+    if (!open || !code) { setPromoterChecking(false); return () => { active = false; }; }
+    setPromoterChecking(true);
+    const timer = window.setTimeout(() => {
+      eventApi.post<{ name: string }>("/promoters/validate", { eventId: event.id, code })
+        .then(({ data }) => { if (active) setPromoter({ code, name: data.name }); })
+        .catch(() => { if (active) setPromoterError("No pudimos validar este código para el evento. Corrígelo o elimínalo para continuar."); })
+        .finally(() => { if (active) setPromoterChecking(false); });
+    }, 400);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [open, promoterCode, event.id]);
   const [paymentSuccess] = useState(false);
   const [quote, setQuote] = useState<{ lines: { name: string; quantity: number; amount: number }[]; subtotal: number; tax: number; total: number; taxRate: number; currency: string } | null>(null);
   const [quoteError, setQuoteError] = useState(false);
@@ -96,7 +115,7 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
   }, [open, items]);
 
   const handlePayment = async () => {
-    if (!items.length || !quote || !termsAccepted) return;
+    if (!items.length || !quote || !termsAccepted || (promoterCode.trim() && promoter?.code !== promoterCode.trim())) return;
     const idPattern = billing.documentType === "cedula" ? /^\d{10}$/ : billing.documentType === "ruc" ? /^\d{13}$/ : /^[a-zA-Z0-9-]{3,30}$/;
     if (!billing.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billing.email.trim()) ||
         billing.phone.trim().length < 5 || !billing.billingName.trim() || !idPattern.test(billing.documentNumber.trim())) {
@@ -105,7 +124,7 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
     }
     setIsProcessing(true);
     try {
-      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted });
+      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, ...(promoter ? { promoterCode: promoter.code } : {}) });
       if (data.status === "approved" && typeof data.ticketId === "string") {
         router.push(`/ticket/${encodeURIComponent(data.ticketId)}`);
         return;
@@ -184,6 +203,7 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
                       <div className="space-y-2"><Label htmlFor="checkout-document">Número de identificación</Label><Input id="checkout-document" value={billing.documentNumber} maxLength={30} onChange={e => setBilling({ ...billing, documentNumber: e.target.value })} /></div>
                       <div className="space-y-2 sm:col-span-2"><Label htmlFor="checkout-billing-name">Nombre o razón social</Label><Input id="checkout-billing-name" value={billing.billingName} maxLength={150} onChange={e => setBilling({ ...billing, billingName: e.target.value })} /></div>
                     </div>
+                    <div className="space-y-2"><Label htmlFor="checkout-promoter">Código de promotor (opcional)</Label><Input id="checkout-promoter" value={promoterCode} maxLength={64} onChange={e => setPromoterCode(e.target.value)} placeholder="Ingresa el código" autoComplete="off" />{promoterChecking && <p role="status" className="text-sm text-muted-foreground">Validando código...</p>}{promoter && promoter.code === promoterCode.trim() && <p role="status" className="text-sm text-green-700">Promotor: {promoter.name}</p>}{promoterError && <p role="alert" className="text-sm text-destructive">{promoterError}</p>}{promoterCode && <Button type="button" variant="ghost" size="sm" onClick={() => setPromoterCode("")}>Continuar sin promotor</Button>}</div>
                     <Button type="button" variant="outline" onClick={() => setStep("tickets")}>Volver a las entradas</Button>
                   </div>
                 )}
@@ -249,7 +269,7 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
                 <Button
                   type="button"
                   className="w-full h-12 rounded-full bg-foreground text-background hover:bg-foreground/90"
-                  disabled={isProcessing || !quote || (step === "details" && !termsAccepted)}
+                  disabled={isProcessing || !quote || (step === "details" && (!termsAccepted || promoterChecking || (!!promoterCode.trim() && promoter?.code !== promoterCode.trim())))}
                   onClick={step === "tickets" ? () => setStep("details") : handlePayment}
                 >
                   {isProcessing ? "Preparando pago..." : step === "tickets" ? "Continuar al checkout" : quote?.total === 0 ? "Confirmar entradas" : quote ? `Continuar a PayPhone - $${(quote.total / 100).toFixed(2)}` : "Continuar a PayPhone"}

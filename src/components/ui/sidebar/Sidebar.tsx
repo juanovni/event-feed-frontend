@@ -38,6 +38,7 @@ export const Sidebar = () => {
     refetchInterval: 60000,
     refetchOnWindowFocus: true,
   });
+  const { data: promoterAssignments = [] } = useQuery({ queryKey: ["promoter-menu", user?.id], queryFn: async () => { const [assignments, reports] = await Promise.all([eventApi.get<unknown[]>("/promoters/assignments"), eventApi.get<unknown[]>("/promoters/reports/mine")]); return [...assignments.data, ...reports.data]; }, enabled: !!user?.id, refetchInterval: 60000, refetchOnWindowFocus: true });
 
   const handleLogout = () => {
     logout();
@@ -55,6 +56,7 @@ export const Sidebar = () => {
   const menuItems = [
     ...(user.role === "admin" ? [{ label: "Liquidaciones", path: "/admin/settlements", icon: <TicketCheckIcon /> }] : []),
     ...(user.role === "publisher" ? [{ label: "Mis ventas", path: "/sales", icon: <TicketCheckIcon /> }] : []),
+    ...(user.role === "publisher" || user.role === "admin" || promoterAssignments.length ? [{ label: "Promotores", path: "/promoters", icon: <UserPlus /> }] : []),
     ...(canAccessEvents ? [{ label: "Control de acceso", path: "/access", icon: <TicketCheckIcon /> }] : []),
     {
       label: 'Inicio',
