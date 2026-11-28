@@ -281,7 +281,7 @@ export function EventDetailPage({ event }: Props) {
       {
         event,
         action: "JOIN",
-        redirectTo: `/p/${event.slug}`,
+        redirectTo: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : `/p/${event.slug}`,
       }
     );
   };

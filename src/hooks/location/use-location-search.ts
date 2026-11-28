@@ -3,7 +3,7 @@ import { useState, useCallback } from "react";
 const LOCATION_COUNTRY_CODE = (process.env.NEXT_PUBLIC_LOCATION_COUNTRY_CODE ?? "ec").toLowerCase();
 
 export interface LocationSuggestion {
-  id: number;
+  place_id: number;
   name: string;
   display_name: string;
   lat: string;
