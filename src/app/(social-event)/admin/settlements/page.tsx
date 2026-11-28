@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { EventSettlementDelays } from "./EventSettlementDelays";
 
 type Rates = {
   commissionRate: number;
@@ -150,6 +151,7 @@ export default function SettlementAdminPage() {
           </form>
         )}
       </section>
+      <EventSettlementDelays />
       <section className="rounded-2xl border bg-card p-6 space-y-4">
         <div>
           <h2 className="text-lg font-semibold">Resumen por organizador</h2>

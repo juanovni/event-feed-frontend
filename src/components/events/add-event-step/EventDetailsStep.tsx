@@ -70,10 +70,10 @@ export function EventDetailsStep({ categories }: Props) {
           <Select
             value={categoryId || ""}
             onValueChange={(v) => setValue("categoryId", v)} >
-            <SelectTrigger className="w-[100%]">
+            <SelectTrigger id="category" translate="no" className="w-[100%]">
               <SelectValue placeholder="Selecciona una categoría" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent translate="no">
               <SelectGroup>
                 <SelectLabel>Categorías</SelectLabel>
                 {categories.map((category) => (

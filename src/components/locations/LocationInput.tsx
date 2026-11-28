@@ -78,7 +78,7 @@ export function LocationInput({ value, onChange, onLocationSelect, placeholder, 
         <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-md shadow-lg z-50 max-h-60 overflow-y-auto">
           {suggestions.map((suggestion) => (
             <button
-              key={suggestion.id}
+              key={suggestion.place_id}
               onClick={() => handleSelect(suggestion)}
               className={cn(
                 "w-full text-left px-3 py-2 hover:bg-gray-100 flex items-start gap-2 border-b last:border-b-0 transition-colors",

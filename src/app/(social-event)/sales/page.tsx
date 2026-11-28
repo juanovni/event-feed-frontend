@@ -21,6 +21,8 @@ type Sale = {
   estimatedOrganizerCents: number;
   reconciledOrganizerCents: number | null;
   paidAt: string | null;
+  availability: { status: "unconfigured" | "waiting" | "available"; availableAt: string | null };
+  promoters: { commissionCents: number; paidCents: number; pendingCents: number; overpaidCents: number };
 };
 
 function money(cents: number, currency: string) {
@@ -94,6 +96,20 @@ export default function SalesPage() {
             <div className="rounded-xl bg-muted/60 p-4"><dt className="text-sm text-muted-foreground">Comisión e IVA de comisión</dt><dd className="mt-1 text-xl font-semibold">{money(group.commission + group.commissionTax, group.currency)}</dd></div>
             <div className="rounded-xl bg-muted/60 p-4"><dt className="text-sm text-muted-foreground">Liquidación calculada</dt><dd className="mt-1 text-xl font-semibold">{money(group.amount, group.currency)}</dd></div>
           </dl>
+          <div className="space-y-3 rounded-xl border p-4">
+            <h3 className="font-semibold">Revisión de la liquidación</h3>
+            <p className="text-sm text-muted-foreground">{group.sales[0].availability.status === "unconfigured" ? "Fecha de revisión pendiente de configurar por el administrador o falta la fecha de finalización del evento." : `${group.sales[0].availability.status === "available" ? "Disponible para revisión desde" : "Pendiente de revisión hasta"} ${new Date(group.sales[0].availability.availableAt!).toLocaleString("es-EC")}.`} La disponibilidad no indica que se haya realizado una transferencia.</p>
+          </div>
+          <div className="space-y-3 rounded-xl border p-4">
+            <h3 className="font-semibold">Obligación con promotores</h3>
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              <div><dt className="text-muted-foreground">Comisión ajustada</dt><dd className="font-semibold">{money(group.sales[0].promoters.commissionCents, group.currency)}</dd></div>
+              <div><dt className="text-muted-foreground">Pagos registrados</dt><dd className="font-semibold">{money(group.sales[0].promoters.paidCents, group.currency)}</dd></div>
+              <div><dt className="text-muted-foreground">Pendiente con promotores</dt><dd className="font-semibold">{money(group.sales[0].promoters.pendingCents, group.currency)}</dd></div>
+            </dl>
+            {group.sales[0].promoters.overpaidCents > 0 && <p className="text-sm text-destructive">Exceso pagado pendiente de resolver: {money(group.sales[0].promoters.overpaidCents, group.currency)}</p>}
+            <p className="text-sm text-muted-foreground">El organizador paga directamente a los promotores. Estos importes no se descuentan de la liquidación calculada.</p>
+          </div>
           <p className="text-sm text-muted-foreground">
             Costo de PayPhone considerado: {money(group.processing, group.currency)}.
             {group.pending > 0 ? ` ${group.pending} compra(s) usan un costo estimado.` : " Los costos de estas ventas están conciliados."}
