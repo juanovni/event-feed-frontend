@@ -81,20 +81,20 @@ export const VerificationModal = ({
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
         transition={{ duration: 0.2 }}
-        className="bg-white rounded-2xl p-8 w-full max-w-sm text-center shadow-xl"
+        className="bg-neutral-950 border border-neutral-700 text-white rounded-2xl p-8 w-full max-w-sm text-center shadow-xl"
       >
         {/* Ícono */}
-        <div className="w-12 h-12 rounded-full border border-gray-200 bg-gray-50 flex items-center justify-center mx-auto mb-4">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-gray-500">
+        <div className="w-12 h-12 rounded-full border border-neutral-700 bg-neutral-900 flex items-center justify-center mx-auto mb-4">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-[#e5ff00]">
             <rect x="2" y="4" width="20" height="16" rx="2" />
             <path d="m2 7 10 7 10-7" />
           </svg>
         </div>
 
         <h2 className="text-lg font-semibold mb-1">Verifica tu correo</h2>
-        <p className="text-sm text-gray-500 mb-6">
+        <p className="text-sm text-neutral-400 mb-6">
           Enviamos un código de 4 dígitos a{" "}
-          <span className="text-black font-medium">{email}</span>
+          <span className="text-white font-medium">{email}</span>
         </p>
 
         {/* Inputs */}
@@ -109,19 +109,19 @@ export const VerificationModal = ({
               value={d}
               onChange={(e) => handleChange(i, e.target.value)}
               onKeyDown={(e) => handleKeyDown(i, e)}
-              className={`w-14 h-14 text-center text-2xl font-semibold rounded-lg border focus:outline-none focus:ring-2 transition-all
+              className={`w-14 h-14 bg-neutral-900 text-white text-center text-2xl font-semibold rounded-lg border focus:outline-none focus:ring-2 transition-all
                 ${error
-                  ? "border-red-400 bg-red-50 focus:ring-red-300"
+                  ? "border-[#e5ff00] focus:ring-[#e5ff00]"
                   : d
-                    ? "border-black focus:ring-black/20"
-                    : "border-gray-300 focus:ring-black/20"
+                    ? "border-[#e5ff00] focus:ring-[#e5ff00]"
+                    : "border-neutral-700 focus:ring-[#e5ff00]"
                 }`}
             />
           ))}
         </div>
 
         {error && (
-          <p className="text-sm text-red-500 mb-4">
+          <p className="text-sm text-neutral-300 mb-4">
             {errorMessage}
           </p>
         )}
@@ -132,16 +132,16 @@ export const VerificationModal = ({
           type="button"
           onClick={handleVerify}
           disabled={!isFull || loading}
-          className="w-full bg-black text-white py-2.5 rounded-full text-sm disabled:opacity-40 cursor-pointer mb-3 transition-opacity"
+          className="w-full bg-[#e5ff00] text-black py-2.5 rounded-md text-sm font-semibold disabled:opacity-40 cursor-pointer mb-3 transition-opacity"
         >
           {loading ? "Verificando..." : "Verificar"}
         </button>
 
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-neutral-400">
           ¿No recibiste el código?{" "}
           <button
             onClick={handleResend}
-            className="text-black font-medium hover:underline cursor-pointer"
+            className="text-white font-medium hover:underline cursor-pointer"
           >
             {resent ? "¡Enviado!" : "Reenviar"}
           </button>
@@ -149,7 +149,7 @@ export const VerificationModal = ({
 
         <button
           onClick={onClose}
-          className="mt-4 text-xs text-gray-400 hover:text-gray-600 cursor-pointer"
+          className="mt-4 text-xs text-neutral-400 hover:text-white cursor-pointer"
         >
           Cancelar
         </button>
