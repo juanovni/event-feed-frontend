@@ -45,6 +45,7 @@
 }
 
 :root {
+  --brand-accent: #e5ff00;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -114,6 +115,22 @@
 }
 
 @layer base {
+  html {
+    scrollbar-color: var(--brand-accent) #262626;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    @media (forced-colors: none) {
+      html::-webkit-scrollbar-thumb {
+        background-color: var(--brand-accent);
+      }
+
+      html::-webkit-scrollbar-track {
+        background-color: #262626;
+      }
+    }
+  }
+
   * {
     @apply border-border outline-ring/50;
   }
@@ -143,3 +160,67 @@
   stroke-dashoffset: 50;
   animation: drawCheck 0.5s ease forwards;
 }
+
+/* Paleta compartida por las páginas con menú lateral. Los diálogos en portal
+   mantienen sus propios estilos para conservar el contraste de sus controles. */
+.social-theme {
+  --background: #000;
+  --foreground: #f5f5f5;
+  --card: #101010;
+  --card-foreground: #f5f5f5;
+  --primary: var(--brand-accent);
+  --primary-foreground: #000;
+  --secondary: #1a1a1a;
+  --secondary-foreground: #f5f5f5;
+  --muted: #1a1a1a;
+  --muted-foreground: #a3a3a3;
+  --accent: #262626;
+  --accent-foreground: #f5f5f5;
+  --border: #303030;
+  --input: #404040;
+  --ring: #e5ff00;
+  --sidebar-border: #303030;
+  color-scheme: dark;
+}
+.social-theme a:hover { color: #e5ff00; }
+.social-theme button { font-weight: 700; }
+.social-theme button.bg-black:hover,
+.social-theme button[data-variant="outline"]:hover,
+.social-theme button[data-variant="ghost"]:hover,
+.social-theme button[data-variant="secondary"]:hover { color: #e5ff00; }
+.social-theme a:hover .text-gray-900,
+.social-theme a:hover .text-gray-800,
+.social-theme a:hover .text-black { color: #e5ff00; }
+.social-theme .bg-white,
+.social-theme [class*="bg-white/"],
+.social-theme .bg-gray-50,
+.social-theme .bg-gray-100 { background-color: #101010; }
+.social-theme .bg-gray-200 { background-color: #292929; }
+.social-theme .border-gray-100,
+.social-theme .border-gray-200,
+.social-theme .border-gray-300 { border-color: #303030; }
+.social-theme [class*="border-black/"] { border-color: #303030; }
+.social-theme .text-gray-900,
+.social-theme .text-gray-800,
+.social-theme .text-gray-700,
+.social-theme .text-gray-600,
+.social-theme .text-black { color: #f5f5f5; }
+.social-theme .text-gray-500 { color: #a3a3a3; }
+.social-theme [data-slot="badge"] {
+  border-color: #e5ff00;
+  background-color: transparent;
+  color: #e5ff00;
+  font-weight: 600;
+}
+.social-theme button.bg-foreground,
+.social-theme a.bg-foreground {
+  background-color: #e5ff00;
+  color: #000;
+}
+.social-theme button.bg-foreground:hover,
+.social-theme a.bg-foreground:hover { background-color: #d2eb00; color: #000; }
+.social-theme a[data-slot="button"][data-variant="default"]:hover { color: #000; }
+.social-theme .sidebar-create-event { color: #000; }
+.social-theme .qr-scan-surface { background-color: #fff; }
+.social-theme .hover\:bg-gray-50:hover,
+.social-theme .hover\:bg-gray-100:hover { background-color: #262626; }

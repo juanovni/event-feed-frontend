@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { eventApi } from "@/api/event.api";
 import {
-  Bell,
-  HomeIcon,
+  Compass,
   LogOut,
   MapPin,
+  Menu,
   Plus,
   TicketCheckIcon,
   UserPlus
@@ -16,8 +16,8 @@ import {
 import { SidebarItem } from './SidebarItem';
 import { AvatarProfile, CreateEventDialog } from '@/components';
 import { useAuthStore, useEventDialogStore, useEventsStore, useInterestStore } from '@/store';
-import { Logo } from "../logo/Logo";
 import Image from "next/image";
+import Link from "next/link";
 
 export const Sidebar = () => {
   const router = useRouter();
@@ -59,9 +59,9 @@ export const Sidebar = () => {
     ...(user.role === "publisher" || user.role === "admin" || promoterAssignments.length ? [{ label: "Promotores", path: "/promoters", icon: <UserPlus /> }] : []),
     ...(canAccessEvents ? [{ label: "Control de acceso", path: "/access", icon: <TicketCheckIcon /> }] : []),
     {
-      label: 'Inicio',
+      label: 'Explorar',
       path: '/',
-      icon: <HomeIcon />
+      icon: <Compass />
     },
     ...(user.role !== 'publisher' ? [{
       label: 'Cerca de ti',
@@ -91,9 +91,12 @@ export const Sidebar = () => {
       {/* BOTÓN HAMBURGUESA */}
       <button
         onClick={() => setIsMobileOpen(true)}
-        className="md:hidden fixed top-4 left-4 z-50 bg-white border p-2 rounded-lg shadow"
+        type="button"
+        aria-label="Abrir menú"
+        aria-expanded={isMobileOpen}
+        className="md:hidden fixed top-4 left-4 z-50 bg-black text-white border border-neutral-700 p-2 rounded-lg shadow hover:text-[#e5ff00]"
       >
-        ☰
+        <Menu className="size-5" aria-hidden="true" />
       </button>
 
       {/* OVERLAY */}
@@ -107,19 +110,21 @@ export const Sidebar = () => {
 
       <div
         className={`
-      fixed top-0 left-0 h-screen w-64 bg-white border-r border-gray-200 z-50
+      fixed top-0 left-0 h-screen w-64 overflow-y-auto bg-black text-white border-r border-neutral-800 z-50
       transform transition-transform duration-300
       ${isMobileOpen ? "translate-x-0" : "-translate-x-full"}
       md:translate-x-0
     `}
       >
 
-        <div className="flex h-16 items-center justify-center border-b border-gray-200 px-4">
-          <Logo className="!relative justify-center" />
+        <div className="flex h-[140px] items-center justify-start px-7 pb-3 pt-5">
+          <Link href="/" aria-label="TheNextTicket, inicio" onClick={() => setIsMobileOpen(false)} className="rounded focus-visible:outline-2 focus-visible:outline-[#e5ff00]">
+            <Image src="/images/logo/thenextticket-icon.png" width={866} height={470} alt="TheNextTicket" className="h-auto w-32 object-contain" priority />
+          </Link>
         </div>
 
         {user && (
-          <div className="border-b border-sidebar-border p-4">
+          <div className="border-b border-neutral-800 p-4">
             <AvatarProfile
               userId={user.id}
               name={user.name}
@@ -142,12 +147,12 @@ export const Sidebar = () => {
           </ul>
 
           {user.role === "publisher" && (
-            <div className="mt-8 pt-6 border-t border-gray-200">
+            <div className="mt-8 pt-6 border-t border-neutral-800">
               <button
                 onClick={openDialog}
-                className="w-full flex items-center space-x-3 px-4 py-3 cursor-pointer rounded-full bg-foreground hover:bg-foreground/90k text-white hover:bg-gray-800 transition-colors duration-200">
+                className="sidebar-create-event w-full flex items-center justify-center gap-3 px-4 py-3 cursor-pointer rounded-md bg-[#e5ff00] text-black hover:bg-[#d2eb00] font-semibold transition-colors duration-200">
                 <Plus className="w-5 h-5" />
-                <span className="font-medium">Crear Evento</span>
+                <span className="text-[13px] font-bold">Crear Evento</span>
               </button>
             </div>
           )}
@@ -155,10 +160,10 @@ export const Sidebar = () => {
           <div className="mt-4">
             <button
               onClick={handleLogout}
-              className="cursor-pointer w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-all duration-200"
+              className="cursor-pointer w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-white hover:bg-neutral-900 hover:text-[#e5ff00] transition-all duration-200"
             >
               <LogOut className="h-5 w-5" />
-              <span className="font-medium">Cerrar Sesión</span>
+              <span className="text-[13px] font-bold">Cerrar Sesión</span>
             </button>
           </div>
         </nav>

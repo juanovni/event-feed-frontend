@@ -10,7 +10,7 @@ export default function FeedLayout({
 }) {
   const isNearbyPage = usePathname() === "/nearby";
   return (
-    <main className="min-h-screen bg-gray-50">
+    <main className="social-theme min-h-screen bg-black text-white">
 
       <Sidebar />
 

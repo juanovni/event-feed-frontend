@@ -53,38 +53,42 @@ export const ShareEventButton = ({ event }: Props) => {
   return (
     <Popover open={openSharePopover} onOpenChange={setOpenSharePopover}>
       <PopoverTrigger asChild>
-        <Button variant="link" size="default" className="h-6 w-6">
+        <Button variant="link" size="default" className="h-6 w-6" aria-label="Compartir evento">
           <MoreVertical className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-60 p-0" align="end">
+      <PopoverContent className="w-60 overflow-hidden rounded-xl border-neutral-700 bg-neutral-950 p-0 text-white shadow-xl" align="end">
         <div className="flex flex-col">
           <button
+            type="button"
             onClick={handleGoToPublication}
-            className="flex items-center gap-3 px-4 py-3 hover:bg-gray-100 font-medium text-sm transition-colors cursor-pointer"
+            className="flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-white transition-colors hover:bg-neutral-900 hover:text-[#e5ff00] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#e5ff00]"
           >
-            <ExternalLink className="h-5 w-5" />
+            <ExternalLink className="h-5 w-5 shrink-0 text-[#e5ff00]" />
             Ir a la publicación
           </button>
           <button
+            type="button"
             onClick={handleCopyLink}
-            className="flex items-center gap-3 px-4 py-3 hover:bg-gray-100 font-medium text-sm border-t transition-colors cursor-pointer"
+            className="flex items-center gap-3 border-t border-neutral-800 px-4 py-3 text-left text-sm font-bold text-white transition-colors hover:bg-neutral-900 hover:text-[#e5ff00] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#e5ff00]"
           >
-            <Copy className="h-5 w-5" />
+            <Copy className="h-5 w-5 shrink-0 text-[#e5ff00]" />
             Copiar enlace
           </button>
           <button
+            type="button"
             onClick={handleShareFacebook}
-            className="flex items-center gap-3 px-4 py-3 hover:bg-gray-100 font-medium text-sm border-t transition-colors cursor-pointer"
+            className="flex items-center gap-3 border-t border-neutral-800 px-4 py-3 text-left text-sm font-bold text-white transition-colors hover:bg-neutral-900 hover:text-[#e5ff00] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#e5ff00]"
           >
-            <FaFacebook className="h-5 w-5" />
+            <FaFacebook className="h-5 w-5 shrink-0 text-[#e5ff00]" />
             Compartir en Facebook
           </button>
           <button
+            type="button"
             onClick={handleShareTwitter}
-            className="flex gap-3 px-4 py-3 hover:bg-gray-100 font-medium text-sm border-t transition-colors cursor-pointer"
+            className="flex items-center gap-3 border-t border-neutral-800 px-4 py-3 text-left text-sm font-bold text-white transition-colors hover:bg-neutral-900 hover:text-[#e5ff00] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#e5ff00]"
           >
-            <FaTwitter className="h-5 w-5" />
+            <FaTwitter className="h-5 w-5 shrink-0 text-[#e5ff00]" />
             Compartir en Twitter
           </button>
         </div>
