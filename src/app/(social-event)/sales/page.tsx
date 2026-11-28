@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { eventApi } from "@/api/event.api";
 import { useAuthStore } from "@/store";
 import { Title } from "@/components/ui/title/Title";
+import { OrganizerSettlementStatus } from "./OrganizerSettlementStatus";
 
 type Sale = {
   id: string;
@@ -99,6 +100,7 @@ export default function SalesPage() {
           <div className="space-y-3 rounded-xl border p-4">
             <h3 className="font-semibold">Revisión de la liquidación</h3>
             <p className="text-sm text-muted-foreground">{group.sales[0].availability.status === "unconfigured" ? "Fecha de revisión pendiente de configurar por el administrador o falta la fecha de finalización del evento." : `${group.sales[0].availability.status === "available" ? "Disponible para revisión desde" : "Pendiente de revisión hasta"} ${new Date(group.sales[0].availability.availableAt!).toLocaleString("es-EC")}.`} La disponibilidad no indica que se haya realizado una transferencia.</p>
+            <OrganizerSettlementStatus eventId={group.eventId} currency={group.currency} />
           </div>
           <div className="space-y-3 rounded-xl border p-4">
             <h3 className="font-semibold">Obligación con promotores</h3>
