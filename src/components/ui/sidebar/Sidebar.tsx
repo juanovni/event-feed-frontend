@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { eventApi } from "@/api/event.api";
 import {
   Compass,
+  House,
   LogOut,
   MapPin,
   Menu,
@@ -54,13 +55,14 @@ export const Sidebar = () => {
   if (!user) return null;
 
   const menuItems = [
+    { label: 'Inicio', path: '/', icon: <House /> },
     ...(user.role === "admin" ? [{ label: "Liquidaciones", path: "/admin/settlements", icon: <TicketCheckIcon /> }] : []),
     ...(user.role === "publisher" ? [{ label: "Mis ventas", path: "/sales", icon: <TicketCheckIcon /> }] : []),
     ...(user.role === "publisher" || user.role === "admin" || promoterAssignments.length ? [{ label: "Promotores", path: "/promoters", icon: <UserPlus /> }] : []),
     ...(canAccessEvents ? [{ label: "Control de acceso", path: "/access", icon: <TicketCheckIcon /> }] : []),
     {
       label: 'Explorar',
-      path: '/',
+      path: '/explorar',
       icon: <Compass />
     },
     ...(user.role !== 'publisher' ? [{
@@ -150,7 +152,7 @@ export const Sidebar = () => {
             <div className="mt-8 pt-6 border-t border-neutral-800">
               <button
                 onClick={openDialog}
-                className="brand-button brand-button-motion create-event-button flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                className="brand-button brand-button-motion brand-button-prominent flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 <Plus className="w-5 h-5" />
                 <span>Crear Evento</span>
               </button>

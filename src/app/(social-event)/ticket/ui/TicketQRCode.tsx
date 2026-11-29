@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy, Download, Mail, MapPin } from "lucide-react";
 import QRCode from "react-qr-code";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { eventApi } from "@/api/event.api";
@@ -132,7 +133,10 @@ export const TicketQRCode = ({ ticket }: { ticket: AccessPass }) => {
       <Card className="relative"><span aria-hidden="true" className="pointer-events-none absolute -left-px top-1/2 z-10 h-6 w-3 -translate-y-1/2 rounded-r-full border border-l-0 border-gray-200 bg-gray-50" /><span aria-hidden="true" className="pointer-events-none absolute -right-px top-1/2 z-10 h-6 w-3 -translate-y-1/2 rounded-l-full border border-r-0 border-gray-200 bg-gray-50" /><CardContent className="space-y-4 p-0">
         {selected && <div className="grid overflow-hidden md:grid-cols-2">
           <div className="border-b border-dashed p-6 md:border-b-0 md:border-r">
-            <span className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold uppercase ${selected.redeemedAt ? "bg-gray-100 text-gray-600" : "bg-teal-50 text-teal-700"}`}><CircleCheck className="size-4" />{selected.redeemedAt ? "Canjeada" : "Activa"}</span>
+            <Badge variant="outline" className="gap-1.5 px-2.5 py-1 uppercase [&>svg]:size-4">
+              <CircleCheck aria-hidden="true" />
+              {selected.redeemedAt ? "Canjeada" : "Activa"}
+            </Badge>
             <h2 className="mt-3 text-xl font-semibold">{selected.name ?? "Entrada"}</h2><p className="mt-1 text-sm text-muted-foreground">{selected.redeemedAt ? "Esta entrada ya fue utilizada." : "Presenta este código al ingresar al evento."}</p>
             {!selected.redeemedAt && <button type="button" aria-label={`Ampliar código QR de la entrada ${selectedIndex + 1}`} onClick={() => setQrOpen(true)} className="qr-scan-surface mx-auto mt-5 block cursor-zoom-in rounded-xl bg-white p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"><div ref={element => { qrContainers.current[selected.id] = element; }}><QRCode value={selected.token} size={200} level="H" /></div></button>}
             <p className="mt-3 break-all text-center font-mono text-xs text-muted-foreground">{selected.token}</p>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import clsx from "clsx";
 
 const bottonLinks = [
-  { label: 'Para ti', path: '/' },
+  { label: 'Para ti', path: '/explorar' },
   { label: 'Siguiendo', path: '/followers' }
 ];
 

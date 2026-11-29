@@ -44,6 +44,7 @@
 
 .map:global(.leaflet-container) :global(.leaflet-control-attribution a),
 .map:global(.leaflet-container) :global(.leaflet-popup-close-button),
+.map :global(.leaflet-popup-content a),
 .map :global(.leaflet-popup-content button:hover) {
   color: var(--brand-accent);
 }
