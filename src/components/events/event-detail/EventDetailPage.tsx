@@ -525,7 +525,7 @@ export function EventDetailPage({ event }: Props) {
                     {!isEventOwner && (
                       <Button
                         size="lg"
-                        className="h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90"
+                        className={`h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 ${totalCost > 0 ? "event-purchase-button" : ""}`}
                         onClick={handleAttendance}
                         disabled={isConfirmed || isPastEvent || isSubmittingAttendance}
                       >

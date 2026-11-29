@@ -13,7 +13,7 @@ import type { Category } from "@/interfaces";
 import { buildPhoneNumber, DEFAULT_PHONE_COUNTRY_CODE, getSafeRedirectPath, PHONE_COUNTRY_CODES } from "@/utils";
 
 const inputClass = "h-12 w-full rounded-md border border-neutral-700 bg-neutral-950 px-4 text-sm text-white placeholder:text-neutral-500 hover:bg-[#1C2432] focus-visible:outline-2 focus-visible:outline-[#e5ff00]";
-const primaryClass = "flex h-[50px] w-full items-center justify-center gap-2 rounded-md bg-[#e5ff00] px-5 text-sm font-bold text-black transition hover:bg-[#d2eb00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5ff00] disabled:cursor-not-allowed disabled:opacity-50";
+const primaryClass = "flex h-[50px] w-full items-center justify-center gap-2 rounded-md brand-button px-5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5ff00] disabled:cursor-not-allowed disabled:opacity-50";
 const secondaryClass = "h-[50px] w-full rounded-md border border-neutral-700 px-5 text-sm font-bold text-white hover:bg-neutral-900 hover:text-[#e5ff00] focus-visible:outline-2 focus-visible:outline-[#e5ff00]";
 
 export default function RegisterStepper() {

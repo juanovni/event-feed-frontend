@@ -117,10 +117,16 @@
 @layer base {
   html {
     scrollbar-color: var(--brand-accent) #262626;
+    scrollbar-width: thin;
   }
 
   @supports not (scrollbar-color: auto) {
     @media (forced-colors: none) {
+      html::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+
       html::-webkit-scrollbar-thumb {
         background-color: var(--brand-accent);
       }
@@ -212,15 +218,49 @@
   color: #e5ff00;
   font-weight: 600;
 }
-.social-theme button.bg-foreground,
-.social-theme a.bg-foreground {
-  background-color: #e5ff00;
+.brand-button,
+.social-theme :is(button, a).bg-foreground,
+.social-theme :is(button, a)[data-variant="default"].bg-primary {
+  background-color: var(--brand-accent);
   color: #000;
 }
-.social-theme button.bg-foreground:hover,
-.social-theme a.bg-foreground:hover { background-color: #d2eb00; color: #000; }
-.social-theme a[data-slot="button"][data-variant="default"]:hover { color: #000; }
-.social-theme .sidebar-create-event { color: #000; }
+
+.brand-button:not(:disabled),
+.social-theme :is(button, a).bg-foreground:not(:disabled),
+.social-theme :is(button, a)[data-variant="default"].bg-primary:not(:disabled) {
+  background-image: linear-gradient(to bottom right, var(--brand-accent), #a7ba00);
+}
+
+.brand-button:not(:disabled):hover,
+.social-theme :is(button, a).bg-foreground:not(:disabled):hover,
+.social-theme :is(button, a)[data-variant="default"].bg-primary:not(:disabled):hover {
+  color: #000;
+  filter: brightness(0.95);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .event-purchase-button {
+    transition-duration: 200ms;
+    transition-timing-function: ease-out;
+  }
+
+  @media (hover: hover) {
+    .event-purchase-button:enabled:hover {
+      translate: 0 -2px;
+    }
+  }
+
+  .event-purchase-button:enabled:active {
+    translate: 0 0;
+    scale: 0.98;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-purchase-button {
+    transition: none;
+  }
+}
+
 .social-theme .qr-scan-surface { background-color: #fff; }
 .social-theme .hover\:bg-gray-50:hover,
 .social-theme .hover\:bg-gray-100:hover { background-color: #262626; }

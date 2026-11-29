@@ -150,7 +150,7 @@ export const Sidebar = () => {
             <div className="mt-8 pt-6 border-t border-neutral-800">
               <button
                 onClick={openDialog}
-                className="sidebar-create-event w-full flex items-center justify-center gap-3 px-4 py-3 cursor-pointer rounded-md bg-[#e5ff00] text-black hover:bg-[#d2eb00] font-semibold transition-colors duration-200">
+                className="brand-button w-full flex items-center justify-center gap-3 px-4 py-3 cursor-pointer rounded-md font-semibold transition-[filter] duration-200">
                 <Plus className="w-5 h-5" />
                 <span className="text-[13px] font-bold">Crear Evento</span>
               </button>

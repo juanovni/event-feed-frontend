@@ -132,7 +132,7 @@ export const VerificationModal = ({
           type="button"
           onClick={handleVerify}
           disabled={!isFull || loading}
-          className="w-full bg-[#e5ff00] text-black py-2.5 rounded-md text-sm font-semibold disabled:opacity-40 cursor-pointer mb-3 transition-opacity"
+          className="w-full brand-button py-2.5 rounded-md text-sm font-semibold disabled:opacity-40 cursor-pointer mb-3 transition-[filter,opacity]"
         >
           {loading ? "Verificando..." : "Verificar"}
         </button>
