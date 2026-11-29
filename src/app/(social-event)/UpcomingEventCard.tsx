@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, Heart, MapPin } from "lucide-react";
+import { Bookmark, CalendarDays, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { Event } from "@/interfaces";
 
@@ -61,10 +61,15 @@ export function UpcomingEventCard({ event, saved, saveDisabled, onToggleSaved }:
         disabled={saveDisabled}
         onClick={onToggleSaved}
         className={`absolute top-3 right-3 grid size-11 cursor-pointer place-items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-accent)] disabled:cursor-default disabled:opacity-60 ${saved
-          ? "border-transparent bg-[var(--brand-accent)] text-black"
+          ? "border-transparent bg-[var(--brand-accent)]"
           : "border-white/20 bg-black/75 text-white hover:border-[var(--brand-accent)] hover:text-[var(--brand-accent)]"}`}
       >
-        <Heart className={`size-5 ${saved ? "fill-current" : ""}`} aria-hidden="true" />
+        <Bookmark
+          className="size-5"
+          stroke={saved ? "#070707" : "currentColor"}
+          fill={saved ? "#070707" : "none"}
+          aria-hidden="true"
+        />
       </button>
     </article>
   );

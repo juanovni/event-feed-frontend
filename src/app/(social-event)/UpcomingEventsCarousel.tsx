@@ -34,7 +34,7 @@ export function UpcomingEventsCarousel({ events, exploreHref, emptyMessage }: Up
   };
 
   return (
-    <section aria-labelledby="upcoming-heading" className="mx-auto max-w-7xl px-4 sm:px-8">
+    <section aria-labelledby="upcoming-heading" className="mx-auto max-w-screen-2xl px-4 md:px-6">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h2 id="upcoming-heading" className="text-3xl font-bold tracking-tight sm:text-4xl">Próximos eventos</h2>
         <div className="flex items-center gap-3">
@@ -69,6 +69,7 @@ export function UpcomingEventsCarousel({ events, exploreHref, emptyMessage }: Up
           breakpoints={{
             620: { slidesPerView: 2, spaceBetween: 16 },
             900: { slidesPerView: 3, spaceBetween: 16 },
+            1200: { slidesPerView: 4, spaceBetween: 16 },
           }}
           speed={reduceMotion ? 0 : 280}
           watchOverflow
