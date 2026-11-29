@@ -222,7 +222,7 @@
 .social-theme :is(button, a).bg-foreground,
 .social-theme :is(button, a)[data-variant="default"].bg-primary {
   background-color: var(--brand-accent);
-  color: #000;
+  color: var(--brand-button-text, #000);
 }
 
 .brand-button:not(:disabled),
@@ -234,29 +234,38 @@
 .brand-button:not(:disabled):hover,
 .social-theme :is(button, a).bg-foreground:not(:disabled):hover,
 .social-theme :is(button, a)[data-variant="default"].bg-primary:not(:disabled):hover {
-  color: #000;
+  color: var(--brand-button-text, #000);
   filter: brightness(0.95);
 }
+
+.brand-button.create-event-button {
+  --brand-button-text: #070707;
+  font-size: 14px;
+  font-weight: 950;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--brand-accent) 22%, transparent);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .event-purchase-button {
+  .brand-button-motion {
     transition-duration: 200ms;
     transition-timing-function: ease-out;
   }
 
   @media (hover: hover) {
-    .event-purchase-button:enabled:hover {
+    .brand-button-motion:enabled:hover {
       translate: 0 -2px;
     }
   }
 
-  .event-purchase-button:enabled:active {
+  .brand-button-motion:enabled:active {
     translate: 0 0;
     scale: 0.98;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .event-purchase-button {
+  .brand-button-motion {
     transition: none;
   }
 }

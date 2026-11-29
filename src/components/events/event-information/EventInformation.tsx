@@ -1,5 +1,6 @@
 "use client";
 
+import { getTicketPriceWithTax } from "@/utils/ticket-sale-price";
 import { useState } from "react";
 import { AvatarsFriendsWidget } from "@/components/ui/widgets/AvatarsFriendsWidget";
 import { NavigationWidget } from "@/components/ui/widgets/NavigationWidget";
@@ -67,7 +68,7 @@ export const EventInformation = ({ event, distanceKm }: Props) => {
           {event.eventTicketTypes && event.eventTicketTypes.length === 1 && (
             <div className="flex flex-col">
               <span className="font-medium">
-                ${currencyFormat(event.eventTicketTypes[0].price)} {event.currency}
+                ${currencyFormat(getTicketPriceWithTax(event.eventTicketTypes[0].price))} {event.currency} · IVA incluido
               </span>
               <span className="text-xs text-muted-foreground">
                 {event.eventTicketTypes[0].name}
@@ -79,18 +80,18 @@ export const EventInformation = ({ event, distanceKm }: Props) => {
           {event.eventTicketTypes && event.eventTicketTypes.length > 1 && (
             <div className="flex flex-col">
               <span className="font-medium">
-                Precios Desde{" "}
+                Desde{" "}
                 ${currencyFormat(
-                  Math.min(...event.eventTicketTypes.map((t) => t.price))
+                  getTicketPriceWithTax(Math.min(...event.eventTicketTypes.map((t) => t.price)))
                 )}{" "}
-                {event.currency}
+                {event.currency} · IVA incluido
               </span>
 
               <ul className="text-xs text-muted-foreground space-y-1 mt-1">
                 {event.eventTicketTypes.map((ticket) => (
                   <li key={ticket.id}>
                     <span className="font-medium text-foreground">{ticket.name}:</span>{" "}
-                    ${currencyFormat(ticket.price)}
+                    ${currencyFormat(getTicketPriceWithTax(ticket.price))}
                   </li>
                 ))}
               </ul>

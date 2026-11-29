@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { getTicketPriceWithTax } from "@/utils/ticket-sale-price";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -37,18 +38,37 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
   const [promoterChecking, setPromoterChecking] = useState(false);
   const [promoterError, setPromoterError] = useState("");
   const [step, setStep] = useState<"tickets" | "details">("tickets");
+  const phoneEdited = useRef(false);
   const [billing, setBilling] = useState({
     name: "", email: "", phone: "", documentType: "cedula", documentNumber: "", billingName: "",
   });
   useEffect(() => {
     if (open) {
+      phoneEdited.current = false;
       const name = [user?.name, user?.lastName].filter(Boolean).join(" ");
       setBilling({ name, email: user?.email ?? "", phone: user?.phone ?? "", documentType: "cedula", documentNumber: "", billingName: name });
       setStep("tickets");
       setTermsAccepted(false);
       setPromoterCode(new URLSearchParams(window.location.search).get("ref")?.trim().slice(0, 64) ?? "");
     }
-  }, [open, user?.name, user?.lastName, user?.email, user?.phone]);
+  }, [open, user?.id, user?.name, user?.lastName, user?.email, user?.phone]);
+
+  useEffect(() => {
+    if (!open || !user?.id || user.phone !== undefined) return;
+
+    const controller = new AbortController();
+    eventApi.get<{ phone?: string | null }>(`/users/${encodeURIComponent(user.id)}`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (controller.signal.aborted || phoneEdited.current || typeof data.phone !== "string") return;
+        const phone = data.phone;
+        setBilling(current => ({ ...current, phone }));
+      })
+      .catch(() => {
+        // El campo permanece editable si no se puede recuperar el perfil.
+      });
+
+    return () => controller.abort();
+  }, [open, user?.id, user?.phone]);
   useEffect(() => {
     let active = true;
     const code = promoterCode.trim();
@@ -163,7 +183,7 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
                   >
                     <div>
                       <p className="font-semibold">{ticket.name}</p>
-                      <p className="text-sm text-muted-foreground">${ticket.price}</p>
+                      <p className="text-sm text-muted-foreground">{ticket.price > 0 ? `$${getTicketPriceWithTax(ticket.price).toFixed(2)} · IVA incluido` : "Gratis"}</p>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -187,7 +207,7 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="space-y-2"><Label htmlFor="checkout-name">Nombre completo</Label><Input id="checkout-name" value={billing.name} maxLength={150} onChange={e => setBilling({ ...billing, name: e.target.value })} /></div>
                       <div className="space-y-2"><Label htmlFor="checkout-email">Correo electrónico</Label><Input id="checkout-email" type="email" value={billing.email} maxLength={254} onChange={e => setBilling({ ...billing, email: e.target.value })} /></div>
-                      <div className="space-y-2"><Label htmlFor="checkout-phone">Teléfono</Label><Input id="checkout-phone" type="tel" value={billing.phone} maxLength={30} onChange={e => setBilling({ ...billing, phone: e.target.value })} /></div>
+                      <div className="space-y-2"><Label htmlFor="checkout-phone">Teléfono</Label><Input id="checkout-phone" type="tel" autoComplete="tel" value={billing.phone} maxLength={30} onChange={e => { phoneEdited.current = true; setBilling({ ...billing, phone: e.target.value }); }} /></div>
                     </div>
                     <div>
                       <h3 className="font-semibold">Facturación</h3>

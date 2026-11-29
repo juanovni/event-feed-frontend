@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents, ZoomControl } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import styles from "./NearbyMap.module.css";
+import { CircleMarker, MapContainer, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
+import { MapTiles } from "@/components/locations/MapTiles";
+import styles from "@/components/locations/MapTheme.module.css";
 import type { Bounds, MapEvent } from "./page";
 type Position = { lat: number; lng: number };
 function Controls({ position, events, focusId, onFocusHandled, onBoundsChange, onZoom, visible }: { position: Position | null; events: MapEvent[]; focusId: string | null; onFocusHandled: () => void; onBoundsChange: (value: Bounds) => void; onZoom: (value: number) => void; visible: boolean }) {
@@ -18,11 +18,9 @@ function Controls({ position, events, focusId, onFocusHandled, onBoundsChange, o
 }
 export default function NearbyMap({ events, position, selected, focusId, onFocusHandled, onSelect, onBoundsChange, visible }: { events: MapEvent[]; position: Position | null; selected: string | null; focusId: string | null; onFocusHandled: () => void; onSelect: (id: string) => void; onBoundsChange: (bounds: Bounds) => void; visible: boolean }) {
   const [zoom, setZoom] = useState(7);
-  const tileUrl = process.env.NEXT_PUBLIC_MAP_TILE_URL;
   const groups = useMemo(() => { const result = new Map<string, MapEvent[]>(); for (const event of events) { const point = L.CRS.EPSG3857.latLngToPoint(L.latLng(event.latitude, event.longitude), zoom); const key = zoom >= 17 ? `${event.latitude.toFixed(5)},${event.longitude.toFixed(5)}` : `${Math.floor(point.x / 70)},${Math.floor(point.y / 70)}`; const group = result.get(key) ?? []; group.push(event); result.set(key, group); } return [...result.values()]; }, [events, zoom]);
   return <MapContainer center={[-1.8, -78.5]} zoom={7} scrollWheelZoom zoomControl={false} className={`h-[500px] w-full md:h-[600px] ${styles.map}`} aria-label="Mapa de eventos">
-    <ZoomControl position="topright" />
-    <TileLayer className={tileUrl ? undefined : styles.tiles} url={tileUrl || "https://tile.openstreetmap.org/{z}/{x}/{y}.png"} attribution={'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'} />
+    <MapTiles />
     <Controls position={position} events={events} focusId={focusId} onFocusHandled={onFocusHandled} onBoundsChange={onBoundsChange} onZoom={setZoom} visible={visible} />
     {position && <CircleMarker center={[position.lat, position.lng]} radius={7} pathOptions={{ color: "var(--brand-accent)", fillColor: "#101010", fillOpacity: 1, weight: 2 }}><Popup>Tu ubicación aproximada</Popup></CircleMarker>}
     {groups.map(group => {

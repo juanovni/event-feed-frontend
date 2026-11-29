@@ -1,6 +1,12 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { MapPin } from "lucide-react";
+
+const LocationPreviewMap = dynamic(() => import("./LocationPreviewMap"), {
+  ssr: false,
+  loading: () => <div className="h-full w-full animate-pulse bg-neutral-950" role="status" aria-label="Cargando mapa" />,
+});
 
 interface MapPreviewProps {
   latitude: string;
@@ -9,30 +15,21 @@ interface MapPreviewProps {
 }
 
 export function MapPreview({ latitude, longitude, locationName }: MapPreviewProps) {
-  if (!latitude || !longitude) {
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!latitude.trim() || !longitude.trim() || !Number.isFinite(lat) || !Number.isFinite(lng)
+      || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
     return null;
   }
-
-  const zoomLevel = 15;
-  const mapUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${parseFloat(longitude) - 0.01},${parseFloat(latitude) - 0.01},${parseFloat(longitude) + 0.01},${parseFloat(latitude) + 0.01}&layer=mapnik&marker=${latitude},${longitude}`;
 
   return (
     <div className="w-full min-w-0 space-y-2">
       <div className="flex items-center gap-2">
-        <MapPin className="h-4 w-4 text-blue-500" />
+        <MapPin className="h-4 w-4 text-[var(--brand-accent)]" />
         <p className="text-sm font-medium">Vista previa de ubicación</p>
       </div>
-      <div className="w-full h-48 rounded-md overflow-hidden border border-gray-200 shadow-sm">
-        <iframe
-          width="100%"
-          height="100%"
-          frameBorder="0"
-          scrolling="no"
-          marginHeight={0}
-          marginWidth={0}
-          src={mapUrl}
-          style={{ border: 0 }}
-        />
+      <div className="isolate h-48 w-full overflow-hidden rounded-md border border-gray-200 shadow-sm">
+        <LocationPreviewMap key={`${lat},${lng}`} latitude={lat} longitude={lng} />
       </div>
       <p className="text-xs text-gray-600 break-words">{locationName}</p>
     </div>
