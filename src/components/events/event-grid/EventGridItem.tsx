@@ -149,7 +149,7 @@ export const EventGridItem = ({ event, distanceKm }: Props) => {
           {!isEventOwner && (
             <Button
               size="lg"
-              className="mt-4 h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90"
+              className={`mt-4 h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 ${totalCost > 0 ? "brand-button-motion" : ""}`}
               onClick={handleAttendance}
               disabled={isConfirmed || isPastEvent || isSubmittingAttendance}
             >

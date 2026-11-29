@@ -1,0 +1,61 @@
+.map:global(.leaflet-container) {
+  --map-surface: #101010;
+  --map-border: #404040;
+  --map-text: #f5f5f5;
+  background: #090909;
+  color: var(--map-text);
+}
+
+.tiles {
+  filter: grayscale(1) invert(1) sepia(0.5) hue-rotate(24deg);
+}
+
+.map :global(.leaflet-bar) {
+  overflow: hidden;
+  border: 1px solid var(--map-border);
+  border-radius: 0.625rem;
+}
+
+.map :global(.leaflet-bar a) {
+  border-color: var(--map-border);
+  background: var(--map-surface);
+  color: var(--brand-accent);
+}
+
+.map :global(.leaflet-bar a:hover),
+.map :global(.leaflet-bar a:focus-visible) {
+  background: #262626;
+}
+
+.map :global(.leaflet-bar a.leaflet-disabled) {
+  color: #a3a3a3;
+}
+
+.map :global(.leaflet-popup-content-wrapper),
+.map :global(.leaflet-popup-tip),
+.map:global(.leaflet-container) :global(.leaflet-control-attribution) {
+  background: var(--map-surface);
+  color: var(--map-text);
+}
+
+.map :global(.leaflet-popup-content-wrapper) {
+  border: 1px solid var(--map-border);
+}
+
+.map:global(.leaflet-container) :global(.leaflet-control-attribution a),
+.map:global(.leaflet-container) :global(.leaflet-popup-close-button),
+.map :global(.leaflet-popup-content button:hover) {
+  color: var(--brand-accent);
+}
+
+.marker {
+  border-color: var(--brand-accent);
+  background: var(--map-surface);
+  color: var(--brand-accent);
+}
+
+.selectedMarker {
+  background: var(--brand-accent);
+  color: #000;
+  box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--brand-accent);
+}

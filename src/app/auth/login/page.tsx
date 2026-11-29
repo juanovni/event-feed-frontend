@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Eye, EyeOff, Headphones, LockKeyhole, Mail, Ticket } from "lucide-react";
 import { useAuthStore } from "@/store";
-import { ImageAccordion } from "@/components/ui/image-accordion/ImageAccordion";
-import { Logo } from "@/components/ui/logo/Logo";
 import { getSafeRedirectPath } from "@/utils";
 
 export default function LoginPage() {
@@ -16,109 +16,59 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const isFormValid = email.trim() !== "" && password.trim() !== "";
+  const [error, setError] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
   const redirectTo = getSafeRedirectPath(searchParams.get("redirect"));
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading || !email.trim() || !password) return;
+    setError("");
+    setLoading(true);
     try {
-      setLoading(true);
       await login(email, password);
       router.push(redirectTo);
-    } catch (err) {
-      console.log(err);
-      alert("Credenciales incorrectas");
+    } catch {
+      setError("No pudimos iniciar sesión. Verifica tus datos e inténtalo nuevamente.");
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  return (
-    <div className="min-h-screen flex flex-col bg-white">
-
-      {/* LOGO */}
-      <Logo className="top-12 md:top-4 left-0 md:left-4 justify-center md:justify-start"/>
-
-      {/* CONTENIDO */}
-      <div className="flex items-center justify-center px-4 py-30">
-        <form
-          className="w-full max-w-sm space-y-6"
-          onSubmit={handleSubmit}
-        >
-          <div className="text-center space-y-2">
-            <h2 className="text-xl font-semibold">
-              Inicia sesión para continuar
-            </h2>
-            <p className="text-sm text-gray-500">
-              Ingresa tus credenciales para acceder a tu cuenta y descubrir eventos personalizados según tus intereses.
-            </p>
-          </div>
-
-          <div className="space-y-2">
-          <label htmlFor="login-email" className="block text-sm text-gray-600">Correo electrónico</label>
-          <input
-            id="login-email"
-            type="email"
-            placeholder="Correo"
-            autoComplete="email"
-            className="w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-black"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          </div>
-
-          <div className="space-y-2">
-          <label htmlFor="login-password" className="block text-sm text-gray-600">Contraseña</label>
-          <div className="relative">
-            <input
-              id="login-password"
-              type={showPassword ? "text" : "password"}
-              placeholder="Contraseña"
-              autoComplete="current-password"
-              className="w-full border rounded-md px-3 py-2 pr-11 text-sm focus:outline-none focus:ring-1 focus:ring-black"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((visible) => !visible)}
-              aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-              aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-600 hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-            >
-              {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-            </button>
-          </div>
-          </div>
-
-          <button
-            className={`w-full bg-black text-white py-3 rounded-full text-sm cursor-pointer ${!isFormValid || loading
-              ? "opacity-50 cursor-not-allowed"
-              : "hover:bg-gray-800"
-              } transition`}
-            disabled={!isFormValid || loading}
-            type="submit"
-          >
-            {loading ? "Ingresando..." : "Continuar"}
-          </button>
-
-          <div className="text-center text-sm text-gray-500">
-            ¿No tienes cuenta?{" "}
-            <button
-              type="button"
-              onClick={() => router.push(`/auth/register?redirect=${encodeURIComponent(redirectTo)}`)}
-              className="text-black font-medium hover:underline cursor-pointer"
-            >
-              Regístrate
-            </button>
-          </div>
-
-        </form>
+  return <div className="flex min-h-screen flex-col bg-black text-neutral-100">
+    <header className="flex h-24 shrink-0 items-center justify-between gap-2 px-6 sm:px-10 lg:px-14">
+      <Link href="/" aria-label="TheNextTicket, inicio" className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5ff00]">
+        <Image src="/images/logo/thenextticket-login.png" width={1693} height={227} alt="TheNextTicket, tu plan, tu ticket" priority className="h-auto w-[200px] min-[360px]:w-[230px] sm:w-[290px]" />
+      </Link>
+      <div className="relative">
+        <button type="button" aria-expanded={helpOpen} aria-controls="login-help" onClick={() => setHelpOpen(!helpOpen)} className="flex min-h-11 items-center gap-2 rounded px-2 text-sm text-neutral-400 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e5ff00]">
+          <Headphones className="size-4" aria-hidden="true" /><span>¿Necesitas ayuda?</span>
+        </button>
+        {helpOpen && <div id="login-help" role="status" className="absolute right-0 top-12 z-20 w-64 rounded-lg border border-neutral-700 bg-neutral-900 p-4 text-sm shadow-xl"><p className="font-semibold">¿No puedes entrar?</p><p className="mt-2 leading-relaxed text-neutral-400">Comprueba que tu correo y contraseña sean correctos.</p></div>}
       </div>
+    </header>
 
-      {/* IMÁGENES */}
-      <ImageAccordion />
-
-    </div>
-  );
+    <main className="flex min-h-[475px] flex-1 items-center justify-center px-6 pb-14 pt-7 sm:pb-16">
+      <section aria-labelledby="login-heading" className="w-full max-w-[400px]">
+        <div className="mb-6 flex items-center gap-2.5 text-xs font-medium text-neutral-400"><Ticket className="size-4 text-[#e5ff00]" aria-hidden="true" /><span>EL PRÓXIMO PLAN EMPIEZA AQUÍ</span></div>
+        <h1 id="login-heading" className="text-[38px] font-bold leading-[1.12] sm:text-[42px]">Entra a tu<br /><span className="text-[#e5ff00]">próximo plan.</span></h1>
+        <p className="mb-8 mt-4 text-sm leading-relaxed text-neutral-400">Accede a tus entradas y descubre próximos eventos.</p>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-2"><label htmlFor="login-email" className="block text-sm font-medium">Correo electrónico</label><div className="relative">
+            <Mail className="pointer-events-none absolute left-4 top-4 size-4 text-neutral-400" aria-hidden="true" />
+            <input id="login-email" type="email" name="email" autoComplete="email" placeholder="tu@correo.com" required value={email} onChange={event => setEmail(event.target.value)} className="h-12 w-full rounded-md border border-neutral-700 bg-neutral-950 hover:bg-[#1C2432] pl-11 pr-4 text-sm text-white placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-[#e5ff00]" />
+          </div></div>
+          <div className="space-y-2"><label htmlFor="login-password" className="block text-sm font-medium">Contraseña</label><div className="relative">
+            <LockKeyhole className="pointer-events-none absolute left-4 top-4 size-4 text-neutral-400" aria-hidden="true" />
+            <input id="login-password" type={showPassword ? "text" : "password"} name="password" autoComplete="current-password" placeholder="Tu contraseña" required value={password} onChange={event => setPassword(event.target.value)} className="h-12 w-full rounded-md border border-neutral-700 bg-neutral-950 hover:bg-[#1C2432] pl-11 pr-12 text-sm text-white placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-[#e5ff00]" />
+            <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={showPassword} className="absolute right-1 top-1 flex size-10 items-center justify-center rounded text-neutral-400 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e5ff00]">{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button>
+          </div></div>
+          {error && <p role="alert" className="border-l-2 border-[#e5ff00] pl-3 text-sm leading-relaxed text-neutral-300">{error}</p>}
+          <button type="submit" disabled={loading || !email.trim() || !password} className="flex h-[50px] w-full items-center justify-between rounded-md brand-button px-5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5ff00] disabled:cursor-not-allowed disabled:opacity-50">{loading ? "Ingresando..." : "Iniciar sesión"}<ArrowRight className="size-4" aria-hidden="true" /></button>
+        </form>
+        <div className="mt-6 text-center text-sm text-neutral-400">¿Aún no tienes cuenta?{" "}<Link href={`/auth/register?redirect=${encodeURIComponent(redirectTo)}`} className="inline-flex items-center gap-1 font-semibold text-white hover:underline focus-visible:outline-2 focus-visible:outline-[#e5ff00]">Regístrate <ArrowUpRight className="size-3.5" aria-hidden="true" /></Link></div>
+      </section>
+    </main>
+    <footer className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4 text-[11px] text-neutral-400 sm:px-10 lg:px-14"><span>© {new Date().getUTCFullYear()} THENEXTTICKET</span><span className="flex items-center gap-1.5"><LockKeyhole className="size-3" aria-hidden="true" /> Tus datos, siempre contigo.</span></footer>
+  </div>;
 }

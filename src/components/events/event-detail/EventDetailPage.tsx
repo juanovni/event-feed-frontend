@@ -1,5 +1,6 @@
 'use client';
 
+import { getTicketPriceWithTax } from "@/utils/ticket-sale-price";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -61,11 +62,11 @@ const getPriceLabel = (event: Event) => {
   }
 
   if (event.eventTicketTypes.length === 1) {
-    return `${event.eventTicketTypes[0].name} - $${currencyFormat(event.eventTicketTypes[0].price)} ${event.currency}`;
+    return `${event.eventTicketTypes[0].name} - $${currencyFormat(getTicketPriceWithTax(event.eventTicketTypes[0].price))} ${event.currency} · IVA incluido`;
   }
 
   const cheapestTicket = Math.min(...event.eventTicketTypes.map((ticket) => ticket.price));
-  return `Tickets desde $${currencyFormat(cheapestTicket)} ${event.currency}`;
+  return `Tickets desde $${currencyFormat(getTicketPriceWithTax(cheapestTicket))} ${event.currency} · IVA incluido`;
 };
 
 function EventLocationSection({ location }: { location: string }) {
@@ -111,7 +112,7 @@ function EventLocationSection({ location }: { location: string }) {
                 {loading
                   ? "Buscando la mejor referencia de mapa..."
                   : firstMatch
-                    ? "Vista aproximada generada desde OpenStreetMap."
+                    ? "Ubicación aproximada del evento."
                     : "No se encontró una coordenada exacta, pero puedes abrir la búsqueda completa del lugar."}
               </p>
             </div>
@@ -513,7 +514,7 @@ export function EventDetailPage({ event }: Props) {
                         {event.eventTicketTypes.map((ticket) => (
                           <p className="text-sm text-muted-foreground" key={ticket.id}>
                             <span className="font-medium text-foreground">{ticket.name}</span>
-                            {" · "}{ticket.quantity} disponibles
+                            {" · "}{ticket.price > 0 ? `$${currencyFormat(getTicketPriceWithTax(ticket.price))}` : "Gratis"}{" · "}{ticket.quantity} disponibles
                             {ticket.validUntil ? ` · Válido hasta ${formatDate(new Date(ticket.validUntil))}` : ""}
                           </p>
                         ))}
@@ -525,7 +526,7 @@ export function EventDetailPage({ event }: Props) {
                     {!isEventOwner && (
                       <Button
                         size="lg"
-                        className="h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90"
+                        className={`h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 ${totalCost > 0 ? "brand-button-motion" : ""}`}
                         onClick={handleAttendance}
                         disabled={isConfirmed || isPastEvent || isSubmittingAttendance}
                       >

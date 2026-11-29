@@ -45,6 +45,7 @@
 }
 
 :root {
+  --brand-accent: #e5ff00;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -114,6 +115,28 @@
 }
 
 @layer base {
+  html {
+    scrollbar-color: var(--brand-accent) #262626;
+    scrollbar-width: thin;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    @media (forced-colors: none) {
+      html::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+
+      html::-webkit-scrollbar-thumb {
+        background-color: var(--brand-accent);
+      }
+
+      html::-webkit-scrollbar-track {
+        background-color: #262626;
+      }
+    }
+  }
+
   * {
     @apply border-border outline-ring/50;
   }
@@ -143,3 +166,110 @@
   stroke-dashoffset: 50;
   animation: drawCheck 0.5s ease forwards;
 }
+
+/* Paleta compartida por las páginas con menú lateral. Los diálogos en portal
+   mantienen sus propios estilos para conservar el contraste de sus controles. */
+.social-theme {
+  --background: #000;
+  --foreground: #f5f5f5;
+  --card: #101010;
+  --card-foreground: #f5f5f5;
+  --primary: var(--brand-accent);
+  --primary-foreground: #000;
+  --secondary: #1a1a1a;
+  --secondary-foreground: #f5f5f5;
+  --muted: #1a1a1a;
+  --muted-foreground: #a3a3a3;
+  --accent: #262626;
+  --accent-foreground: #f5f5f5;
+  --border: #303030;
+  --input: #404040;
+  --ring: #e5ff00;
+  --sidebar-border: #303030;
+  color-scheme: dark;
+}
+.social-theme a:hover { color: #e5ff00; }
+.social-theme button { font-weight: 700; }
+.social-theme button.bg-black:hover,
+.social-theme button[data-variant="outline"]:hover,
+.social-theme button[data-variant="ghost"]:hover,
+.social-theme button[data-variant="secondary"]:hover { color: #e5ff00; }
+.social-theme a:hover .text-gray-900,
+.social-theme a:hover .text-gray-800,
+.social-theme a:hover .text-black { color: #e5ff00; }
+.social-theme .bg-white,
+.social-theme [class*="bg-white/"],
+.social-theme .bg-gray-50,
+.social-theme .bg-gray-100 { background-color: #101010; }
+.social-theme .bg-gray-200 { background-color: #292929; }
+.social-theme .border-gray-100,
+.social-theme .border-gray-200,
+.social-theme .border-gray-300 { border-color: #303030; }
+.social-theme [class*="border-black/"] { border-color: #303030; }
+.social-theme .text-gray-900,
+.social-theme .text-gray-800,
+.social-theme .text-gray-700,
+.social-theme .text-gray-600,
+.social-theme .text-black { color: #f5f5f5; }
+.social-theme .text-gray-500 { color: #a3a3a3; }
+.social-theme [data-slot="badge"] {
+  border-color: #e5ff00;
+  background-color: transparent;
+  color: #e5ff00;
+  font-weight: 600;
+}
+.brand-button,
+.social-theme :is(button, a).bg-foreground,
+.social-theme :is(button, a)[data-variant="default"].bg-primary {
+  background-color: var(--brand-accent);
+  color: var(--brand-button-text, #000);
+}
+
+.brand-button:not(:disabled),
+.social-theme :is(button, a).bg-foreground:not(:disabled),
+.social-theme :is(button, a)[data-variant="default"].bg-primary:not(:disabled) {
+  background-image: linear-gradient(to bottom right, var(--brand-accent), #a7ba00);
+}
+
+.brand-button:not(:disabled):hover,
+.social-theme :is(button, a).bg-foreground:not(:disabled):hover,
+.social-theme :is(button, a)[data-variant="default"].bg-primary:not(:disabled):hover {
+  color: var(--brand-button-text, #000);
+  filter: brightness(0.95);
+}
+
+.brand-button.create-event-button {
+  --brand-button-text: #070707;
+  font-size: 14px;
+  font-weight: 950;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--brand-accent) 22%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand-button-motion {
+    transition-duration: 200ms;
+    transition-timing-function: ease-out;
+  }
+
+  @media (hover: hover) {
+    .brand-button-motion:enabled:hover {
+      translate: 0 -2px;
+    }
+  }
+
+  .brand-button-motion:enabled:active {
+    translate: 0 0;
+    scale: 0.98;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-button-motion {
+    transition: none;
+  }
+}
+
+.social-theme .qr-scan-surface { background-color: #fff; }
+.social-theme .hover\:bg-gray-50:hover,
+.social-theme .hover\:bg-gray-100:hover { background-color: #262626; }

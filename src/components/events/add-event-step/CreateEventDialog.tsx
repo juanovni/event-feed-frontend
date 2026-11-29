@@ -1,5 +1,7 @@
 "use client";
 
+import { getTicketSalePrice } from "@/utils/ticket-sale-price";
+
 import { useState } from "react";
 import { useForm, FormProvider } from "react-hook-form";
 import { toast } from "sonner";
@@ -73,10 +75,19 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
   const hasMedia = (file: EventFormValues["mediaFile"]) => Boolean(file);
 
   const onSubmit = (data: EventFormValues) => {
+    const tickets = data.tickets.map(ticket => {
+      const price = getTicketSalePrice(ticket.price);
+      return price?.matchesTotal ? { ...ticket, price: price.base } : null;
+    });
+    if (tickets.some(ticket => ticket === null)) {
+      toast.error("Revisa el precio con IVA de las entradas antes de publicar");
+      return;
+    }
+
     const formData = new FormData();
     const eventToSave = {
       ...data,
-      tickets: data.tickets,
+      tickets: tickets.filter(ticket => ticket !== null),
     };
     if (!hasMedia(data.mediaFile)) {
       toast.error("Sube una imagen o un video para el evento");

@@ -16,7 +16,7 @@ interface User {
   gender: string;
   birthdate: string;
   location?: string;
-  phone?: string;
+  phone?: string | null;
   createdAt: string;
   categories?: { id: string; name: string }[];
 }
