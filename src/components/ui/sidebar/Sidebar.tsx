@@ -19,7 +19,8 @@ import {
   UserPlus
 } from 'lucide-react';
 import { SidebarItem } from './SidebarItem';
-import { AvatarProfile, CreateEventDialog } from '@/components';
+import { AvatarProfile } from '@/components/ui/avatar-profile/AvatarProfile';
+import { CreateEventDialog } from '@/components/events/add-event-step/CreateEventDialog';
 import { useAuthStore, useEventDialogStore, useEventsStore, useInterestStore } from '@/store';
 import Image from "next/image";
 import Link from "next/link";

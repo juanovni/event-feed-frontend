@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { poppinsFont } from "@/config/fonts";
-import { Providers } from "@/components";
+import { Providers } from "@/components/providers/Providers";
 
 import "./globals.css";
 
