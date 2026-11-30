@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { AuthGuard, Sidebar } from "@/components";
+import { AuthGuard } from "@/components/providers/AuthGuard";
+import { Sidebar } from "@/components/ui/sidebar/Sidebar";
 
 const publicPaths = new Set(["/", "/explorar", "/nearby"]);
 export default function FeedLayout({ children }: { children: React.ReactNode }) {

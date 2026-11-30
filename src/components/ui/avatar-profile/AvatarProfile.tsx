@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AvatarIcon } from "@/components"
+import { AvatarIcon } from "./AvatarIcon"
 import { formatTime } from "@/utils";
 
 interface Props {
