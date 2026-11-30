@@ -14,8 +14,11 @@ export interface Event {
   comments: Comment[];
   gallery?: string[];
   location: string;
-  lat?: number;
-  log?: number;
+  city?: string | null;
+  venue?: string | null;
+  address?: string | null;
+  lat?: number | null;
+  log?: number | null;
   lon?: number;
   eventDate: Date;
   endDate?: Date | null;

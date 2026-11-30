@@ -7,6 +7,7 @@ import { Loader2, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface LocationInputProps {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   onLocationSelect?: (location: { name: string; lat: string; lon: string }) => void;
@@ -14,7 +15,7 @@ interface LocationInputProps {
   disabled?: boolean;
 }
 
-export function LocationInput({ value, onChange, onLocationSelect, placeholder, disabled }: LocationInputProps) {
+export function LocationInput({ id, value, onChange, onLocationSelect, placeholder, disabled }: LocationInputProps) {
   const { suggestions, loading, searchLocations, clearSuggestions } = useLocationSearch();
   const [isOpen, setIsOpen] = useState(false);
   const [inputValue, setInputValue] = useState(value);
@@ -59,6 +60,7 @@ export function LocationInput({ value, onChange, onLocationSelect, placeholder, 
     <div ref={containerRef} className="relative w-full">
       <div className="relative">
         <Input
+          id={id}
           value={inputValue}
           onChange={(e) => handleInputChange(e.target.value)}
           placeholder={placeholder}

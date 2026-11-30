@@ -106,7 +106,7 @@ export const EventGridItem = ({ event, distanceKm }: Props) => {
           </div>
 
           <div className="flex items-center">
-            {!isEventOwner && user && <FollowerButton event={event} />}
+            {!isEventOwner && <FollowerButton event={event} />}
             <ShareEventButton event={event} />
           </div>
 

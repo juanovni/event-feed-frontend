@@ -1,7 +1,7 @@
 'use client';
 
 import { UserPlus } from "lucide-react";
-import { useFollow } from "@/hooks";
+import { useFollow, useRequireAuth } from "@/hooks";
 import { Event } from "@/interfaces";
 import { useFollowStore } from "@/store";
 import { cn } from "@/lib/utils";
@@ -14,13 +14,16 @@ interface Props {
 export const FollowerButton = ({ event }: Props) => {
 
   const { toggleFollow } = useFollow();
+  const { requireAuth } = useRequireAuth();
   const { toggleLocalFollow } = useFollowStore();
 
   const handleFollow = () => {
-    toggleFollow(event.user.id, {
-      onSuccess: (data) => {
-        toggleLocalFollow(event.user.id, data.isFollowing);
-      },
+    requireAuth(() => {
+      toggleFollow(event.user.id, {
+        onSuccess: (data) => {
+          toggleLocalFollow(event.user.id, data.isFollowing);
+        },
+      });
     });
   };
 

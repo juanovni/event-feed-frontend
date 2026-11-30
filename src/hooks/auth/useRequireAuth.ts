@@ -1,19 +1,25 @@
-import { useAuthStore, useAuthModalStore, AuthModalPayload } from "@/store";
+import { useRouter } from "next/navigation";
+import { useAuthStore, type AuthModalPayload } from "@/store";
+import { getEventLoginHref, getLoginHref } from "@/utils/event-login";
 
 export const useRequireAuth = () => {
-  const { user } = useAuthStore();
-  const { openModal } = useAuthModalStore();
+  const user = useAuthStore(state => state.user);
+  const router = useRouter();
 
-  const requireAuth = (
-    callback?: () => void,
-    payload?: AuthModalPayload
-  ) => {
-    if (!user) {
-      openModal(callback, payload);
+  const requireAuth = (callback?: () => void, payload?: AuthModalPayload) => {
+    if (user) {
+      callback?.();
       return;
     }
 
-    callback?.();
+    const { event, action, redirectTo } = payload ?? {};
+    if (event?.slug && (action === "JOIN" || action === "INTEREST")) {
+      router.push(getEventLoginHref({ id: event.id, slug: event.slug }, action, redirectTo));
+      return;
+    }
+
+    const currentPage = window.location.pathname + window.location.search;
+    router.push(getLoginHref(redirectTo ?? currentPage));
   };
 
   return { requireAuth };

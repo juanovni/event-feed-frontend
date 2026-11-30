@@ -1,11 +1,16 @@
 'use client';
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { getLoginHref } from "@/utils/event-login";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { eventApi } from "@/api/event.api";
 import {
   Compass,
+  ClipboardCheck,
+  CalendarDays,
+  House,
+  LogIn,
   LogOut,
   MapPin,
   Menu,
@@ -18,9 +23,11 @@ import { AvatarProfile, CreateEventDialog } from '@/components';
 import { useAuthStore, useEventDialogStore, useEventsStore, useInterestStore } from '@/store';
 import Image from "next/image";
 import Link from "next/link";
+import { toast } from "sonner";
 
 export const Sidebar = () => {
   const router = useRouter();
+  const pathname = usePathname();
   const queryClient = useQueryClient();
   const { user, logout } = useAuthStore();
   const { openDialog, isOpen, closeDialog } = useEventDialogStore();
@@ -41,7 +48,7 @@ export const Sidebar = () => {
   const { data: promoterAssignments = [] } = useQuery({ queryKey: ["promoter-menu", user?.id], queryFn: async () => { const [assignments, reports] = await Promise.all([eventApi.get<unknown[]>("/promoters/assignments"), eventApi.get<unknown[]>("/promoters/reports/mine")]); return [...assignments.data, ...reports.data]; }, enabled: !!user?.id, refetchInterval: 60000, refetchOnWindowFocus: true });
 
   const handleLogout = () => {
-    logout();
+    void logout().catch(() => toast.error("No se pudo cerrar la sesión en el servidor."));
     setIsMobileOpen(false);
     // Limpia Zustand
     useEventsStore.getState().reset();
@@ -51,19 +58,20 @@ export const Sidebar = () => {
     router.replace('/auth/login');
   }
 
-  if (!user) return null;
-
   const menuItems = [
-    ...(user.role === "admin" ? [{ label: "Liquidaciones", path: "/admin/settlements", icon: <TicketCheckIcon /> }] : []),
-    ...(user.role === "publisher" ? [{ label: "Mis ventas", path: "/sales", icon: <TicketCheckIcon /> }] : []),
-    ...(user.role === "publisher" || user.role === "admin" || promoterAssignments.length ? [{ label: "Promotores", path: "/promoters", icon: <UserPlus /> }] : []),
+    { label: 'Inicio', path: '/', icon: <House /> },
+    ...(user?.role === "admin" ? [{ label: "Eventos por aprobar", path: "/admin/event-reviews", icon: <ClipboardCheck /> }] : []),
+    ...(user?.role === "publisher" ? [{ label: "Mis eventos", path: "/my-events", icon: <CalendarDays /> }] : []),
+    ...(user?.role === "admin" ? [{ label: "Liquidaciones", path: "/admin/settlements", icon: <TicketCheckIcon /> }] : []),
+    ...(user?.role === "publisher" ? [{ label: "Mis ventas", path: "/sales", icon: <TicketCheckIcon /> }] : []),
+    ...(user?.role === "publisher" || user?.role === "admin" || promoterAssignments.length ? [{ label: "Promotores", path: "/promoters", icon: <UserPlus /> }] : []),
     ...(canAccessEvents ? [{ label: "Control de acceso", path: "/access", icon: <TicketCheckIcon /> }] : []),
     {
       label: 'Explorar',
-      path: '/',
+      path: '/explorar',
       icon: <Compass />
     },
-    ...(user.role !== 'publisher' ? [{
+    ...(user?.role !== 'publisher' ? [{
       label: 'Cerca de ti',
       path: '/nearby',
       icon: <MapPin />
@@ -73,14 +81,14 @@ export const Sidebar = () => {
       path: '/notifications',
       icon: <Bell />,
     }, */
-    ...(user.role !== 'publisher' ? [{
+    ...(user?.role !== 'publisher' ? [{
       label: 'Tickets',
-      path: '/tickets',
+      path: user ? '/tickets' : getLoginHref('/tickets'),
       icon: <TicketCheckIcon />
     }] : []),
     {
       label: 'Perfil',
-      path: `/profile/${user.id}`,
+      path: user ? `/profile/${user.id}` : getLoginHref("/profile"),
       icon: <UserPlus />
     },
   ];
@@ -110,14 +118,14 @@ export const Sidebar = () => {
 
       <div
         className={`
-      fixed top-0 left-0 h-screen w-64 overflow-y-auto bg-black text-white border-r border-neutral-800 z-50
+      fixed top-0 left-0 flex h-dvh w-64 flex-col overflow-y-auto bg-black text-white border-r border-neutral-800 z-50
       transform transition-transform duration-300
       ${isMobileOpen ? "translate-x-0" : "-translate-x-full"}
       md:translate-x-0
     `}
       >
 
-        <div className="flex h-[140px] items-center justify-start px-7 pb-3 pt-5">
+        <div className="flex h-[140px] shrink-0 items-center justify-start px-7 pb-3 pt-5">
           <Link href="/" aria-label="TheNextTicket, inicio" onClick={() => setIsMobileOpen(false)} className="rounded focus-visible:outline-2 focus-visible:outline-[#e5ff00]">
             <Image src="/images/logo/thenextticket-icon.png" width={866} height={470} alt="TheNextTicket" className="h-auto w-32 object-contain" priority />
           </Link>
@@ -146,28 +154,50 @@ export const Sidebar = () => {
             ))}
           </ul>
 
-          {user.role === "publisher" && (
+          {user?.role === "publisher" && (
             <div className="mt-8 pt-6 border-t border-neutral-800">
               <button
                 onClick={openDialog}
-                className="brand-button brand-button-motion create-event-button flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                className="brand-button brand-button-motion brand-button-prominent flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 <Plus className="w-5 h-5" />
                 <span>Crear Evento</span>
               </button>
             </div>
           )}
 
-          <div className="mt-4">
+          {user && (
             <button
+              type="button"
               onClick={handleLogout}
-              className="cursor-pointer w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-white hover:bg-neutral-900 hover:text-[#e5ff00] transition-all duration-200"
+              className="mt-4 flex w-full cursor-pointer items-center space-x-3 rounded-xl px-4 py-3 text-white transition-colors hover:bg-neutral-900 hover:text-[#e5ff00]"
             >
-              <LogOut className="h-5 w-5" />
+              <LogOut className="size-5" aria-hidden="true" />
               <span className="text-[13px] font-bold">Cerrar Sesión</span>
             </button>
-          </div>
+          )}
         </nav>
-        <CreateEventDialog open={isOpen} onOpenChange={closeDialog} />
+
+        {!user && (
+          <div className="mx-4 mt-auto mb-4 grid shrink-0 gap-2 rounded-2xl border border-neutral-800 bg-[#101010] p-3">
+            <Link
+              href={getLoginHref(pathname)}
+              onClick={() => setIsMobileOpen(false)}
+              className="flex min-h-11 items-center justify-center gap-2 rounded-full border border-neutral-700 bg-neutral-900 px-3 text-xs font-bold text-white transition-colors hover:border-[var(--brand-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <LogIn className="size-4" aria-hidden="true" />
+              Iniciar sesión
+            </Link>
+            <Link
+              href={`/auth/register?redirect=${encodeURIComponent(pathname)}`}
+              onClick={() => setIsMobileOpen(false)}
+              className="brand-button brand-button-motion flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <UserPlus className="size-4" aria-hidden="true" />
+              Crear una cuenta
+            </Link>
+          </div>
+        )}
+        {user && <CreateEventDialog open={isOpen} onOpenChange={closeDialog} />}
       </div>
 
     </>

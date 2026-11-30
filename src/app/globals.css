@@ -238,7 +238,7 @@
   filter: brightness(0.95);
 }
 
-.brand-button.create-event-button {
+.brand-button.brand-button-prominent {
   --brand-button-text: #070707;
   font-size: 14px;
   font-weight: 950;
@@ -253,12 +253,12 @@
   }
 
   @media (hover: hover) {
-    .brand-button-motion:enabled:hover {
+    .brand-button-motion:not(:disabled):hover {
       translate: 0 -2px;
     }
   }
 
-  .brand-button-motion:enabled:active {
+  .brand-button-motion:not(:disabled):active {
     translate: 0 0;
     scale: 0.98;
   }
