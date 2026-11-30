@@ -27,7 +27,21 @@ export function EventDetailsStep({ categories }: Props) {
   const categoryId = watch("categoryId");
   const locationLat = watch("locationLat");
   const locationLon = watch("locationLon");
-  const locationName = watch("location");
+  const suggestedLocation = [watch("venue"), watch("city"), watch("address")]
+    .map(value => value?.trim()).filter(Boolean).join(", ");
+  const locationName = watch("locationSearch") ?? suggestedLocation;
+
+  const clearCoordinates = () => {
+    setValue("locationLat", "");
+    setValue("locationLon", "");
+  };
+
+  const onAddressChange = () => {
+    clearCoordinates();
+    setValue("locationSearch", null);
+  };
+
+  const requiredText = (value: string) => Boolean(value?.trim());
 
   const handleLocationSelect = (location: { name: string; lat: string; lon: string }) => {
     setValue("locationLat", location.lat);
@@ -37,37 +51,26 @@ export function EventDetailsStep({ categories }: Props) {
   return (
     <div className="p-6 space-y-6">
       <div className="space-y-2">
-        <Label htmlFor="title">Nombre del evento</Label>
-        <Input {...register("title", { required: true })} id="title" placeholder="Ej: Concierto de Rock en vivo" />
+        <Label htmlFor="title">Nombre del evento *</Label>
+        <Input {...register("title", { required: true, validate: requiredText })} id="title" placeholder="Ej: Concierto de Rock en vivo" />
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="description">Descripción</Label>
-        <Textarea {...register("description", { required: true })} placeholder="Describe tu evento..." />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="location">Agregar ubicación del evento</Label>
-        <LocationInput 
-          value={watch("location") || ""}
-          onChange={(value) => setValue("location", value)}
-          onLocationSelect={handleLocationSelect}
-          placeholder="Ej: Calle Malecón, Guayaquil, Ecuador"
+        <Label htmlFor="description">Descripción (opcional)</Label>
+        <Textarea
+          id="description"
+          rows={3}
+          className="resize-none field-sizing-fixed"
+          placeholder="Ej: El domingo abre 1 hora antes. Entrada +18. Dresscode blanco..."
+          {...register("description")}
         />
       </div>
 
-      {locationLat && locationLon && (
-        <MapPreview 
-          latitude={locationLat} 
-          longitude={locationLon} 
-          locationName={locationName}
-        />
-      )}
-
-      <div className="grid grid-cols-1 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="category">Categoría</Label>
+          <Label htmlFor="category">Categoría *</Label>
           <Select
+            required
             value={categoryId || ""}
             onValueChange={(v) => setValue("categoryId", v)} >
             <SelectTrigger id="category" translate="no" className="w-[100%]">
@@ -87,14 +90,46 @@ export function EventDetailsStep({ categories }: Props) {
             </SelectContent>
           </Select>
         </div>
+        <div className="space-y-2">
+          <Label htmlFor="city">Ciudad *</Label>
+          <Input id="city" placeholder="Ej: Guayaquil" maxLength={120} {...register("city", { required: true, validate: requiredText, onChange: onAddressChange })} />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="venue">Lugar del evento *</Label>
+        <Input id="venue" placeholder="Ej: Estadio Modelo Alberto Spencer" maxLength={200} {...register("venue", { required: true, validate: requiredText, onChange: onAddressChange })} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="address">Dirección (opcional)</Label>
+        <Input id="address" placeholder="Ej: Av. de las Américas, 090512 Guayaquil" maxLength={300} {...register("address", { onChange: onAddressChange })} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="event-map-location">Cómo llegar (opcional)</Label>
+        <LocationInput
+          id="event-map-location"
+          value={locationName}
+          onChange={value => { setValue("locationSearch", value); clearCoordinates(); }}
+          onLocationSelect={handleLocationSelect}
+          placeholder="Busca el lugar para agregarlo al mapa"
+        />
+        <p className="text-xs text-muted-foreground">Selecciona un resultado de la búsqueda para ubicar el evento en el mapa.</p>
+        {locationLat && locationLon && (
+          <>
+            <MapPreview latitude={locationLat} longitude={locationLon} locationName={locationName} />
+            <Button type="button" variant="ghost" size="sm" onClick={clearCoordinates}>Quitar del mapa</Button>
+          </>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>Fecha del evento</Label>
+          <Label htmlFor="eventDate">Fecha del evento *</Label>
           <Popover>
             <PopoverTrigger asChild>
               <Button
+                id="eventDate"
+                type="button"
                 variant="outline"
                 className={cn("w-full justify-start text-left font-normal", !eventDate && "text-muted-foreground")}
               >
@@ -109,16 +144,16 @@ export function EventDetailsStep({ categories }: Props) {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="eventTime">Hora del evento</Label>
-          <Input {...register("eventTime", { required: true })} type="time" />
+          <Label htmlFor="eventTime">Hora del evento *</Label>
+          <Input id="eventTime" {...register("eventTime", { required: true })} type="time" />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>Fecha de finalización</Label>
-          <Popover><PopoverTrigger asChild><Button type="button" variant="outline" className={cn("w-full justify-start text-left font-normal", !endDate && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{endDate ? format(endDate, "PPP", { locale: es }) : "Selecciona fecha"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0" align="start"><Calendar mode="single" locale={es} selected={endDate || undefined} onSelect={(value) => setValue("endDate", value)} disabled={{ before: eventDate ? new Date(new Date(eventDate).setHours(0, 0, 0, 0)) : new Date(new Date().setHours(0, 0, 0, 0)) }} initialFocus /></PopoverContent></Popover>
+          <Label htmlFor="endDate">Fecha de finalización *</Label>
+          <Popover><PopoverTrigger asChild><Button id="endDate" type="button" variant="outline" className={cn("w-full justify-start text-left font-normal", !endDate && "text-muted-foreground")}><CalendarIcon className="mr-2 h-4 w-4" />{endDate ? format(endDate, "PPP", { locale: es }) : "Selecciona fecha"}</Button></PopoverTrigger><PopoverContent className="w-auto p-0" align="start"><Calendar mode="single" locale={es} selected={endDate || undefined} onSelect={(value) => setValue("endDate", value)} disabled={{ before: eventDate ? new Date(new Date(eventDate).setHours(0, 0, 0, 0)) : new Date(new Date().setHours(0, 0, 0, 0)) }} initialFocus /></PopoverContent></Popover>
         </div>
-        <div className="space-y-2"><Label htmlFor="endTime">Hora de finalización</Label><Input id="endTime" {...register("endTime", { required: true })} type="time" /></div>
+        <div className="space-y-2"><Label htmlFor="endTime">Hora de finalización *</Label><Input id="endTime" {...register("endTime", { required: true })} type="time" /></div>
       </div>
     </div>
   );

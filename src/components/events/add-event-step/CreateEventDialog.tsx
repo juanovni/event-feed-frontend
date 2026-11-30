@@ -1,20 +1,23 @@
 "use client";
 
-import { getTicketSalePrice } from "@/utils/ticket-sale-price";
+import { getTicketPriceWithTax, getTicketSalePrice } from "@/utils/ticket-sale-price";
 
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { eventApi } from "@/api/event.api";
 import { useForm, FormProvider } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 import { EventDetailsStep, MediaUploadStep, TicketsStep } from "@/components";
 import { useCategories, useCreateEvent } from "@/hooks";
 import { UserStatus } from "@/interfaces";
+import { formatReviewCommission, type EventReview } from "@/interfaces/event-review.interface";
 import { combineDateAndTime } from "@/utils";
 
 interface CreateEventDialogProps {
+  revision?: EventReview;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -22,11 +25,14 @@ interface CreateEventDialogProps {
 export interface EventFormValues {
   title: string;
   description: string;
-  location: string;
+  city: string;
+  venue: string;
+  address: string;
+  locationSearch?: string | null;
   locationLat: string;
   locationLon: string;
-  eventDate: string;
-  endDate: string;
+  eventDate: string | Date;
+  endDate: string | Date;
   endTime: string;
   mediaType: string;
   eventTime: string;
@@ -40,41 +46,58 @@ export interface EventFormValues {
     name: string;
     price: number;
     quantity: number;
-    validUntil: Date | null;
   }[];
 }
 
-export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps) {
+const localTime = (date?: string | null) => date
+  ? new Date(date).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+  : "";
+
+export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventDialogProps) {
   const [step, setStep] = useState(1);
-  const { mutate, isPending } = useCreateEvent();
+  const { mutate, isPending } = useCreateEvent(revision?.id);
   const { data: categories, isLoading } = useCategories();
+  const { data: commission } = useQuery({
+    queryKey: ["event-review-submission-commission"],
+    queryFn: async () => (await eventApi.get<{ value: number; taxValue: number }>("/event-reviews/submission-commission")).data,
+    enabled: open && step === 3,
+    retry: false,
+  });
 
   const methods = useForm<EventFormValues>({
     defaultValues: {
-      title: "",
-      description: "",
-      location: "",
-      locationLat: "",
-      locationLon: "",
-      eventDate: "",
-      endDate: "",
-      endTime: "",
-      mediaType: "image",
+      title: revision?.title ?? "",
+      description: revision?.description ?? "",
+      city: revision?.city ?? "",
+      venue: revision?.venue ?? "",
+      address: revision?.address ?? "",
+      locationLat: revision?.lat?.toString() ?? "",
+      locationLon: revision?.log?.toString() ?? "",
+      eventDate: revision ? new Date(revision.eventDate) : "",
+      endDate: revision?.endDate ? new Date(revision.endDate) : "",
+      endTime: localTime(revision?.endDate),
+      eventTime: localTime(revision?.eventDate),
+      mediaType: revision?.mediaType ?? "image",
       cost: 0,
       currency: "USA",
       attendees: 0,
       userStatus: "none",
-      categoryId: "",
+      categoryId: revision?.categoryId ?? "",
       mediaFile: null,
-      tickets: []
+      tickets: revision?.eventTicketTypes.map(ticket => ({
+        name: ticket.name,
+        price: getTicketPriceWithTax(ticket.price),
+        quantity: ticket.quantity,
+      })) ?? []
     },
   });
 
-  const { handleSubmit, getValues, setValue } = methods;
+  const { handleSubmit, getValues, setValue, trigger } = methods;
 
-  const hasMedia = (file: EventFormValues["mediaFile"]) => Boolean(file);
+  const hasMedia = (file: EventFormValues["mediaFile"]) => Boolean(file || revision?.mediaUrl);
 
   const onSubmit = (data: EventFormValues) => {
+    if (step !== 3) return;
     const tickets = data.tickets.map(ticket => {
       const price = getTicketSalePrice(ticket.price);
       return price?.matchesTotal ? { ...ticket, price: price.base } : null;
@@ -101,24 +124,34 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
 
     formData.append("title", eventToSave.title);
     formData.append("description", eventToSave.description);
-    formData.append("location", eventToSave.location);
-    formData.append("lat", eventToSave.locationLat);
-    formData.append("log", eventToSave.locationLon);
+    formData.append("city", eventToSave.city.trim());
+    formData.append("venue", eventToSave.venue.trim());
+    formData.append("address", eventToSave.address.trim());
+    if (eventToSave.locationLat && eventToSave.locationLon) {
+      formData.append("lat", eventToSave.locationLat);
+      formData.append("log", eventToSave.locationLon);
+    }
     formData.append("eventDate", eventDateTime.toISOString());
     formData.append("endDate", endDateTime.toISOString());
     formData.append("mediaType", eventToSave.mediaType);
-    formData.append("mediaFile", data.mediaFile!);
+    if (data.mediaFile) formData.append("mediaFile", data.mediaFile);
     formData.append("cost", Math.max(0, ...eventToSave.tickets.map((ticket) => ticket.price)).toString());
     formData.append("currency", eventToSave.currency);
     formData.append("attendees", eventToSave.attendees.toString());
     formData.append("userStatus", eventToSave.userStatus);
     formData.append("categoryId", eventToSave.categoryId);
     formData.append("eventTicketTypes", JSON.stringify(eventToSave.tickets));
-    mutate(formData);
-
-    onOpenChange(false);
-    methods.reset();
-    setStep(1);
+    if (commission) {
+      formData.append("submittedCommissionValue", String(commission.value));
+      formData.append("submittedCommissionTaxValue", String(commission.taxValue));
+    }
+    mutate(formData, {
+      onSuccess: () => {
+        onOpenChange(false);
+        methods.reset();
+        setStep(1);
+      },
+    });
   };
 
   const handleNextFormStep = () => {
@@ -129,16 +162,21 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
     setStep(2);
   };
 
-  const handleNextTicketStep = () => {
+  const handleNextTicketStep = async () => {
+    const valid = await trigger(["title", "city", "venue"], { shouldFocus: true });
+    if (!valid || !getValues("categoryId")) {
+      toast.error("Completa el nombre, la categoría, la ciudad y el lugar del evento.");
+      return;
+    }
     const start = getFutureEventDate(getValues("eventDate"), getValues("eventTime"));
     if (!start || !getEndEventDate(getValues("endDate"), getValues("endTime"), start)) return;
     setStep(3);
   };
 
-  function getEndEventDate(date: string, time: string, start: Date): Date | null {
+  function getEndEventDate(date: Date | string, time: string, start: Date): Date | null {
     try {
       if (!date || !time) throw new Error();
-      const end = combineDateAndTime(date, time);
+      const end = combineDateAndTime(date instanceof Date ? date.toISOString() : date, time);
       if (!Number.isFinite(end.getTime()) || end.getTime() <= start.getTime()) throw new Error();
       return end;
     } catch {
@@ -147,10 +185,10 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
     }
   }
 
-  function getFutureEventDate(date: string, time: string): Date | null {
+  function getFutureEventDate(date: Date | string, time: string): Date | null {
     try {
       if (!date || !time) throw new Error();
-      const result = combineDateAndTime(date, time);
+      const result = combineDateAndTime(date instanceof Date ? date.toISOString() : date, time);
       if (!Number.isFinite(result.getTime()) || result.getTime() <= Date.now()) throw new Error();
       return result;
     } catch {
@@ -163,23 +201,17 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 overflow-hidden">
-        <DialogHeader className="px-2 pt-2 pb-4 border-b">
-          <div className="flex items-center justify-between">
-            {step === 2 && (
-              <Button variant="ghost" size="icon" onClick={() => setStep(1)} className="h-8 w-8">
-                <ArrowLeft className="h-4 w-4" />
+      <DialogContent className="overflow-hidden p-0 sm:max-w-xl">
+        <DialogHeader className="border-b px-2 py-2">
+          <div className="grid min-h-8 grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center">
+            {step > 1 && (
+              <Button type="button" variant="ghost" size="icon" aria-label="Volver al paso anterior" onClick={() => setStep(step - 1)} className="col-start-1 row-start-1 size-8">
+                <ArrowLeft className="size-4" />
               </Button>
             )}
-            {step === 3 && (
-              <Button variant="ghost" size="icon" onClick={() => setStep(2)} className="h-8 w-8">
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-            )}
-            <DialogTitle className={cn("text-lg font-semibold", step === 1 && "mx-auto")}>
+            <DialogTitle className="col-start-2 row-start-1 text-center text-lg font-semibold">
               {step === 1 ? "Sube tu imagen" : step === 2 ? "Detalles del evento" : "Entradas del evento"}
             </DialogTitle>
-            {step === 2 && <div className="w-8" />}
           </div>
         </DialogHeader>
 
@@ -187,7 +219,10 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
           <form onSubmit={handleSubmit(onSubmit)}>
             <div className="max-h-[70vh] overflow-y-auto">
               {step === 1 ? (
-                <MediaUploadStep setValue={setValue} />
+                <>
+                  {revision && <p className="px-6 pt-4 text-sm text-muted-foreground">Puedes conservar el afiche actual o subir uno nuevo.</p>}
+                  <MediaUploadStep setValue={setValue} />
+                </>
               ) : step === 2 ? (
                 <EventDetailsStep categories={categories} />
               ) : (
@@ -196,6 +231,17 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
             </div>
 
             <div className="px-6 py-4 border-t bg-muted/30">
+              {step === 3 && (
+                <div className="mb-3 space-y-1 text-xs text-muted-foreground">
+                  <p>La comisión de TheNextTicket se define según el acuerdo de cada evento.</p>
+                  {commission && (
+                    <p>Referencia provisional: {formatReviewCommission("percent", commission.value)} sobre la base de las entradas pagadas, más {formatReviewCommission("percent", commission.taxValue)} de IVA sobre la comisión.</p>
+                  )}
+                  <p>{commission
+                    ? "Si la comisión acordada difiere de esta referencia, deberás aceptarla antes de publicar."
+                    : "Te pediremos aceptar la comisión acordada antes de publicar."}</p>
+                </div>
+              )}
               {step === 1 ? (
                 <Button
                   type="button"
@@ -210,7 +256,7 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
               ) : step === 2 ? (
                 <Button
                   type="button"
-                  onClick={(e) => { e.preventDefault(); handleNextTicketStep(); }}
+                  onClick={(e) => { e.preventDefault(); void handleNextTicketStep(); }}
                   className="w-full h-12 rounded-full bg-foreground text-background hover:bg-foreground/90 "
                   size="lg"
                 >
@@ -225,7 +271,7 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
                   size="lg"
                   disabled={isPending}
                 >
-                  Crear evento
+                  {revision ? "Reenviar a revisión" : "Enviar a revisión"}
                   <Check className="ml-2 h-4 w-4" />
                 </Button>
               )}

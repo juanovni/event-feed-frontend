@@ -1,9 +1,13 @@
 'use client';
 
 import { getTicketPriceWithTax } from "@/utils/ticket-sale-price";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { toast } from "sonner";
+import { useSavedEvents } from "@/hooks/event/useSavedEvents";
+import { takeEventIntent } from "@/utils/event-login";
+import { formatEventPlace } from "@/utils/event-location";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -45,6 +49,7 @@ import {
   useLocationSearch,
   useRequireAuth,
   useToggleAttend,
+  useToggleInterest,
 } from "@/hooks";
 import ExpandableText from "@/components/ui/expandable-text/ExpandableText";
 import { EventMediaBlock } from "./EventMediaBlock";
@@ -69,15 +74,24 @@ const getPriceLabel = (event: Event) => {
   return `Tickets desde $${currencyFormat(getTicketPriceWithTax(cheapestTicket))} ${event.currency} · IVA incluido`;
 };
 
-function EventLocationSection({ location }: { location: string }) {
+function EventLocationSection({ event }: { event: Event }) {
+  const { city, venue, address, location, lat, log } = event;
   const { suggestions, loading, searchLocations } = useLocationSearch();
+  const confirmed = typeof lat === "number" && typeof log === "number"
+    && Number.isFinite(lat) && Number.isFinite(log) && (lat !== 0 || log !== 0);
+  const legacyLookup = !city && !venue && !confirmed;
+  const place = formatEventPlace(event);
 
   useEffect(() => {
-    searchLocations(location);
-  }, [location, searchLocations]);
+    if (legacyLookup && location) searchLocations(location);
+  }, [legacyLookup, location, searchLocations]);
 
-  const firstMatch = suggestions[0];
-  const directionsUrl = `https://www.openstreetmap.org/search?query=${encodeURIComponent(location)}`;
+  const firstMatch = legacyLookup ? suggestions[0] : undefined;
+  const latitude = confirmed ? String(lat) : firstMatch?.lat;
+  const longitude = confirmed ? String(log) : firstMatch?.lon;
+  const directionsUrl = latitude && longitude
+    ? `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`
+    : legacyLookup ? `https://www.openstreetmap.org/search?query=${encodeURIComponent(location)}` : undefined;
 
   return (
     <Card className="border-black/8 bg-white/88 py-0 shadow-[0_25px_80px_-50px_rgba(15,23,42,0.45)] backdrop-blur-sm">
@@ -90,15 +104,17 @@ function EventLocationSection({ location }: { location: string }) {
             <h2 className="text-lg font-semibold text-foreground">Cómo llegar</h2>
           </div>
 
-          <a
-            href={directionsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-black/10 bg-white px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted sm:w-auto"
-          >
-            Ver mapa
-            <ArrowUpRight className="h-4 w-4" />
-          </a>
+          {directionsUrl && (
+            <a
+              href={directionsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-black/10 bg-white px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted sm:w-auto"
+            >
+              {confirmed ? "Ver cómo llegar" : "Ver mapa"}
+              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            </a>
+          )}
         </div>
 
         <div className="rounded-3xl border border-black/6 bg-muted/45 p-4">
@@ -107,28 +123,15 @@ function EventLocationSection({ location }: { location: string }) {
               <MapPin className="h-4 w-4 text-foreground" />
             </div>
             <div className="min-w-0">
-              <p className="break-words font-medium text-foreground">{location}</p>
-              <p className="text-sm text-muted-foreground">
-                {loading
-                  ? "Buscando la mejor referencia de mapa..."
-                  : firstMatch
-                    ? "Ubicación aproximada del evento."
-                    : "No se encontró una coordenada exacta, pero puedes abrir la búsqueda completa del lugar."}
-              </p>
+              <p className="break-words font-medium text-foreground">{place}</p>
+              {address && <p className="break-words text-sm text-muted-foreground">{address}</p>}
+              {legacyLookup && loading && <p className="text-sm text-muted-foreground">Buscando la referencia del mapa…</p>}
             </div>
           </div>
 
-          {firstMatch ? (
+          {latitude && longitude && (
             <div className="overflow-hidden rounded-2xl border border-black/6 bg-white p-2">
-              <MapPreview
-                latitude={firstMatch.lat}
-                longitude={firstMatch.lon}
-                locationName={firstMatch.display_name}
-              />
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-black/10 bg-white/70 px-4 py-6 text-sm text-muted-foreground">
-              Abre el mapa externo para ver resultados detallados de esta ubicación.
+              <MapPreview latitude={latitude} longitude={longitude} locationName={firstMatch?.display_name ?? place} />
             </div>
           )}
         </div>
@@ -213,6 +216,8 @@ export function EventDetailPage({ event }: Props) {
   const openAttendeesDialog = useEventAttendeesDialogStore((state) => state.openDialog);
   const { requireAuth } = useRequireAuth();
   const { mutateAsync: attendEvent } = useToggleAttend();
+  const { mutate: toggleInterest } = useToggleInterest();
+  const { setSaved } = useSavedEvents(false);
   const [assist, setAssist] = useState(event.hasPaid || event.isAttending);
   const [success, setSuccess] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -257,7 +262,7 @@ export function EventDetailPage({ event }: Props) {
     setAssist(true);
   };
 
-  const handleAttendance = () => {
+  const handleAttendance = useCallback(() => {
     requireAuth(
       async () => {
         if (totalCost > 0) {
@@ -285,7 +290,26 @@ export function EventDetailPage({ event }: Props) {
         redirectTo: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : `/p/${event.slug}`,
       }
     );
-  };
+  }, [attendEvent, event, requireAuth, totalCost]);
+
+  useEffect(() => {
+    if (!user) return;
+    const intent = takeEventIntent(event.id);
+    if (intent === "JOIN" && !isEventOwner && !isConfirmed && !isPastEvent) {
+      handleAttendance();
+    }
+    if (intent === "INTEREST" && !event.isInterested && !isEventOwner) {
+      toggleInterest(event.id, {
+        onSuccess: () => toast.success("Evento marcado como interesante"),
+        onError: () => toast.error("No se pudo marcar tu interés"),
+      });
+    }
+    if (intent === "SAVE") {
+      setSaved({ eventId: event.id, saved: true }, {
+        onSuccess: () => toast.success("Evento guardado"),
+      });
+    }
+  }, [user, event.id, event.isInterested, isEventOwner, isConfirmed, isPastEvent, handleAttendance, toggleInterest, setSaved]);
 
   const handleOpenUpload = () => {
     requireAuth(() => setOpenUpload(true), {
@@ -373,7 +397,7 @@ export function EventDetailPage({ event }: Props) {
                             image={event.user.avatar}
                             className="h-12 w-12"
                           />
-                          {!isEventOwner && user && <FollowerButton event={event} />}
+                          {!isEventOwner && <FollowerButton event={event} />}
                         </div>
                         <p className="text-[13px] leading-relaxed text-muted-foreground">
                           Sigue al anfitrión para estar al tanto de sus próximos planes.
@@ -413,29 +437,31 @@ export function EventDetailPage({ event }: Props) {
                   </Card>
                 </section>
 
-                <section aria-labelledby="event-details-title">
-                  <Card className="border-black/8 bg-white/88 py-0 shadow-[0_25px_80px_-50px_rgba(15,23,42,0.45)] backdrop-blur-sm">
-                    <CardContent className="space-y-6 p-4 sm:space-y-8 sm:p-6 lg:p-8">
-                      <div className="space-y-4 border-b border-black/6 pb-6">
-                        <div className="space-y-3">
-                          <p className="text-xs font-medium uppercase tracking-[0.3em] text-muted-foreground">
-                            Detalles
-                          </p>
-                          <h2 id="event-details-title" className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-                            Información del evento
-                          </h2>
+                {event.description?.trim() && (
+                  <section aria-labelledby="event-details-title">
+                    <Card className="border-black/8 bg-white/88 py-0 shadow-[0_25px_80px_-50px_rgba(15,23,42,0.45)] backdrop-blur-sm">
+                      <CardContent className="space-y-6 p-4 sm:space-y-8 sm:p-6 lg:p-8">
+                        <div className="space-y-4 border-b border-black/6 pb-6">
+                          <div className="space-y-3">
+                            <p className="text-xs font-medium uppercase tracking-[0.3em] text-muted-foreground">
+                              Detalles
+                            </p>
+                            <h2 id="event-details-title" className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+                              Información del evento
+                            </h2>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="space-y-3">
-                        <h3 className="text-lg font-semibold text-foreground">Acerca del evento</h3>
-                        <div className="max-w-3xl text-[15px] leading-7 text-muted-foreground">
-                          <ExpandableText text={event.description} maxLines={1} />
+                        <div className="space-y-3">
+                          <h3 className="text-lg font-semibold text-foreground">Acerca del evento</h3>
+                          <div className="max-w-3xl text-[15px] leading-7 text-muted-foreground">
+                            <ExpandableText text={event.description} maxLines={1} />
+                          </div>
                         </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </section>
+                      </CardContent>
+                    </Card>
+                  </section>
+                )}
 
               </div>
             </div>
@@ -491,7 +517,7 @@ export function EventDetailPage({ event }: Props) {
                       </div>
                       <div className="flex items-start gap-3">
                         <MapPin className="mt-0.5 h-4 w-4 text-foreground" />
-                        <p>{event.location}</p>
+                        <p>{formatEventPlace(event)}</p>
                       </div>
                     </div>
                   </div>
@@ -606,7 +632,7 @@ export function EventDetailPage({ event }: Props) {
 
               {/* Location preview — sits at the top of the sidebar */}
               <div className="min-w-0">
-                <EventLocationSection location={event.location} />
+                <EventLocationSection event={event} />
               </div>
 
             </aside>

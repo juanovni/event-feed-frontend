@@ -5,18 +5,15 @@ import { useFormContext, useFieldArray } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, CircleHelp, Trash } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { format } from "date-fns";
+import { CircleHelp, Trash } from "lucide-react";
 import { getTicketSalePrice, ticketTaxRate } from "@/utils/ticket-sale-price";
+import { PayphoneEstimate } from "./PayphoneEstimate";
 
 const formatPrice = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD" });
 
 export function TicketsStep() {
-  const { control, register, watch, setValue } = useFormContext();
+  const { control, register, watch } = useFormContext();
   const [openSupportModal, setOpenSupportModal] = useState(false);
 
   const { fields, append, remove } = useFieldArray({
@@ -26,37 +23,31 @@ export function TicketsStep() {
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-lg font-semibold">Entradas del evento</h2>
-
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            onClick={() => append({
-              name: "",
-              price: 0,
-              quantity: 0,
-              validUntil: null,
-            })}
-          >
-            Agregar entrada
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="h-9 w-9"
-            onClick={() => setOpenSupportModal(true)}
-            aria-label="Información sobre pagos"
-          >
-            <CircleHelp className="h-4 w-4" />
-          </Button>
-
-        </div>
+      <div className="flex items-center justify-end gap-2">
+        <Button
+          type="button"
+          onClick={() => append({
+            name: "",
+            price: 0,
+            quantity: 1,
+          })}
+        >
+          Agregar entrada
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="h-9 w-9"
+          onClick={() => setOpenSupportModal(true)}
+          aria-label="Información sobre pagos"
+        >
+          <CircleHelp className="h-4 w-4" />
+        </Button>
       </div>
 
       <p className="text-sm text-muted-foreground">
-        Puedes crear entradas gratuitas o de pago. Los pagos con tarjeta se procesan con Payphone.
+        Puedes crear entradas gratuitas o de pago. El evento se enviará a revisión y la comisión de TheNextTicket se confirmará antes de publicar.
       </p>
 
       {fields.length === 0 && (
@@ -66,7 +57,6 @@ export function TicketsStep() {
       )}
 
       {fields.map((field, index) => {
-        const selectedDate = watch(`tickets.${index}.validUntil`);
         const price = getTicketSalePrice(watch(`tickets.${index}.price`));
         const priceId = `ticket-sale-price-${field.id}`;
         const breakdownId = `${priceId}-breakdown`;
@@ -82,8 +72,9 @@ export function TicketsStep() {
             </button>
 
             <div className="space-y-2">
-              <Label>Nombre / tipo de entrada</Label>
+              <Label htmlFor={`ticket-name-${field.id}`}>Nombre / tipo de entrada *</Label>
               <Input
+                id={`ticket-name-${field.id}`}
                 {...register(`tickets.${index}.name`, { required: true })}
                 placeholder="Ej: VIP, General, Preventa"
               />
@@ -91,7 +82,7 @@ export function TicketsStep() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor={priceId}>Precio de venta (IVA incluido)</Label>
+                <Label htmlFor={priceId}>Precio de venta (IVA incluido) *</Label>
                 <Input
                   id={priceId}
                   type="number"
@@ -118,46 +109,24 @@ export function TicketsStep() {
               </div>
 
               <div className="space-y-2">
-                <Label>Cantidad disponible</Label>
+                <Label htmlFor={`ticket-quantity-${field.id}`}>Cantidad disponible *</Label>
                 <Input
                   type="number"
-                  min="0"
+                  min="1"
                   step="1"
-                  placeholder="0"
+                  id={`ticket-quantity-${field.id}`}
+                  placeholder="1"
                   {...register(`tickets.${index}.quantity`, {
                     required: true,
+                    min: 1,
                     valueAsNumber: true,
                   })}
                 />
               </div>
             </div>
-
-            <div className="space-y-2">
-              <Label>Válido hasta</Label>
-
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      "w-full justify-start text-left font-normal",
-                      !selectedDate && "text-muted-foreground"
-                    )}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {selectedDate ? format(selectedDate, "PPP") : "Selecciona una fecha"}
-                  </Button>
-                </PopoverTrigger>
-
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={selectedDate}
-                    onSelect={(d) => setValue(`tickets.${index}.validUntil`, d)}
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
+            {price?.matchesTotal && price.total > 0 && (
+              <PayphoneEstimate baseCents={Math.round(price.base * 100)} totalCents={Math.round(price.total * 100)} />
+            )}
           </div>
         );
       })}

@@ -17,22 +17,35 @@ eventApi.interceptors.request.use((config) => {
   return config;
 });
 
+let refreshInFlight: { token: string; request: Promise<void> } | undefined;
+
 // Interceptor para refrescar token si expira
 eventApi.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    if (
-      error.response?.status === 401 &&
-      !originalRequest._retry &&
-      localStorage.getItem("auth-storage")
-    ) {
-      originalRequest._retry = true;
-      await useAuthStore.getState().refreshAccessToken();
-      const token = useAuthStore.getState().accessToken;
-      originalRequest.headers.Authorization = `Bearer ${token}`;
-      return eventApi(originalRequest);
+    const session = useAuthStore.getState();
+    if (error.response?.status !== 401 || !originalRequest || originalRequest._retry
+        || originalRequest.url?.startsWith("/auth/") || !session.refreshToken) {
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
+
+    originalRequest._retry = true;
+    if (refreshInFlight?.token !== session.refreshToken) {
+      const token = session.refreshToken;
+      const request = session.refreshAccessToken().finally(() => {
+        if (refreshInFlight?.request === request) refreshInFlight = undefined;
+      });
+      refreshInFlight = { token, request };
+    }
+    await refreshInFlight.request;
+
+    const refreshed = useAuthStore.getState();
+    if (!refreshed.accessToken || refreshed.refreshToken === session.refreshToken
+        || refreshed.user?.id !== session.user?.id) {
+      return Promise.reject(error);
+    }
+    originalRequest.headers.Authorization = `Bearer ${refreshed.accessToken}`;
+    return eventApi(originalRequest);
   }
 );

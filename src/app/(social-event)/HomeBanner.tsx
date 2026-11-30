@@ -14,10 +14,9 @@ const focusStyle = "focus-visible:outline-2 focus-visible:outline-offset-2 focus
 
 interface HomeBannerProps {
   exploreHref: string;
-  signedIn: boolean;
 }
 
-export function HomeBanner({ exploreHref, signedIn }: HomeBannerProps) {
+export function HomeBanner({ exploreHref }: HomeBannerProps) {
   const carousel = useRef<SwiperInstance | null>(null);
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -26,10 +25,10 @@ export function HomeBanner({ exploreHref, signedIn }: HomeBannerProps) {
   useEffect(() => {
     if (reduceMotion) carousel.current?.autoplay.stop();
   }, [reduceMotion]);
-  const sizes = signedIn ? "(min-width: 768px) calc(100vw - 16rem), 100vw" : "100vw";
+  const sizes = "(min-width: 768px) calc(100vw - 16rem), 100vw";
 
   return (
-    <section aria-label="Banner de Inicio" className={`relative isolate overflow-hidden rounded-[1.75rem] bg-[#080808] ${signedIn ? "" : "!mt-5"}`}>
+    <section aria-label="Banner de Inicio" className="relative isolate overflow-hidden rounded-[1.75rem] bg-[#080808]">
       <Swiper
         className="md:h-[460px]"
         modules={[A11y, Autoplay]}

@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useMemo } from "react";
-import { EventEmpty, EventGrid, EventSkeletonCard, HeaderButton, Title, AuthGuard } from "@/components";
+import { EventEmpty, EventGrid, EventSkeletonCard, HeaderButton, Title } from "@/components";
 import { useEvents } from "@/hooks";
 import FilterCarousel from "@/components/ui/filter-carousel/FilterCarousel";
 import { Category, Event } from "@/interfaces";
+import { Input } from "@/components/ui/input";
 
 interface Option {
   value: string;
@@ -15,6 +16,7 @@ export default function EventsPage() {
   const { data: events, isLoading, isError } = useEvents();
 
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [locationSearch, setLocationSearch] = useState("");
 
   const categories = useMemo<Option[]>(() => {
     if (!events?.length) {
@@ -41,13 +43,17 @@ export default function EventsPage() {
   const filteredEvents = useMemo(() => {
     if (!events) return [];
 
-    if (categoryFilter === "all") return events;
-
-    return events.filter((event: Event) => event.category === categoryFilter);
-  }, [events, categoryFilter]);
+    const query = locationSearch.trim().toLocaleLowerCase("es-EC");
+    return events.filter((event: Event) => {
+      const matchesCategory = categoryFilter === "all" || event.category === categoryFilter;
+      const matchesLocation = !query || [event.city, event.venue, event.location]
+        .some(value => value?.toLocaleLowerCase("es-EC").includes(query));
+      return matchesCategory && matchesLocation;
+    });
+  }, [events, categoryFilter, locationSearch]);
 
   return (
-    <AuthGuard>
+    <>
       {isLoading ? (
         <EventSkeletonCard />
       ) : isError ? (
@@ -57,6 +63,14 @@ export default function EventsPage() {
           <Title title="Eventos">
             <HeaderButton />
           </Title>
+
+          <Input
+            type="search"
+            aria-label="Buscar por ciudad o lugar"
+            placeholder="Busca por ciudad o lugar"
+            value={locationSearch}
+            onChange={event => setLocationSearch(event.target.value)}
+          />
 
           <FilterCarousel
             value={categoryFilter}
@@ -71,6 +85,6 @@ export default function EventsPage() {
           )}
         </div>
       )}
-    </AuthGuard>
+    </>
   );
 }

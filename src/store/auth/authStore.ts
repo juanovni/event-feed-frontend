@@ -1,4 +1,5 @@
 import { eventApi } from "@/api/event.api";
+import { isAxiosError } from "axios";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { PreRegisterData, RegisterData } from "@/interfaces/user.interface";
@@ -75,12 +76,13 @@ export const useAuthStore = create<AuthState>()(
 
       async logout() {
         const { refreshToken } = get();
-        if (refreshToken) {
-          await eventApi.post("/auth/logout", { refreshToken });
+        try {
+          if (refreshToken) await eventApi.post("/auth/logout", { refreshToken });
+        } finally {
+          if (get().refreshToken === refreshToken) {
+            set({ user: null, accessToken: null, refreshToken: null });
+          }
         }
-        set({ user: null, accessToken: null, refreshToken: null });
-        // Limpiar localStorage
-        localStorage.removeItem("auth-storage");
       },
 
       async refreshAccessToken() {
@@ -89,13 +91,14 @@ export const useAuthStore = create<AuthState>()(
 
         try {
           const { data } = await eventApi.post("/auth/refresh", { refreshToken });
-          set({
-            accessToken: data.accessToken,
-            refreshToken: data.refreshToken,
-          });
-        } catch (err) {
-          console.error("Refresh token inválido:", err);
-          get().logout();
+          if (get().refreshToken === refreshToken) {
+            set({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+          }
+        } catch (error) {
+          const status = isAxiosError(error) ? error.response?.status : undefined;
+          if ((status === 401 || status === 403) && get().refreshToken === refreshToken) {
+            set({ user: null, accessToken: null, refreshToken: null });
+          }
         }
       },
     }),

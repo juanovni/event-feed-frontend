@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store';
+import { getLoginHref } from '@/utils/event-login';
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -15,7 +16,7 @@ export const AuthGuard = ({ children }: AuthGuardProps) => {
   useEffect(() => {
     // Si no hay usuario autenticado, redirigir al login
     if (!user) {
-      router.push('/auth/login');
+      router.replace(getLoginHref(window.location.pathname + window.location.search));
     }
   }, [user, router]);
 

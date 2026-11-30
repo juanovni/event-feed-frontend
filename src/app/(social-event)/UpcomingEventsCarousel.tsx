@@ -89,8 +89,8 @@ export function UpcomingEventsCarousel({ events, exploreHref, emptyMessage }: Up
                 <UpcomingEventCard
                   event={event}
                   saved={saved}
-                  saveDisabled={savedEvents.isLoading || savedEvents.isError || savedEvents.isUpdating}
-                  onToggleSaved={() => savedEvents.setSaved({ eventId: event.id, saved: !saved })}
+                  saveDisabled={savedEvents.saveDisabled}
+                  onToggleSaved={() => savedEvents.toggleSaved(event, !saved)}
                 />
               </SwiperSlide>
             );

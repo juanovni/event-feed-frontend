@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Bookmark, CalendarDays, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { Event } from "@/interfaces";
+import { formatEventPlace } from "@/utils/event-location";
 
 const dateFormat = new Intl.DateTimeFormat("es-EC", {
   day: "2-digit",
@@ -43,7 +44,7 @@ export function UpcomingEventCard({ event, saved, saveDisabled, onToggleSaved }:
             <h3 className="text-lg leading-tight font-bold text-white">{event.title}</h3>
             <p className="flex items-start gap-1.5 text-sm text-neutral-400">
               <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span className="line-clamp-2">{event.location}</span>
+              <span className="line-clamp-2">{formatEventPlace(event)}</span>
             </p>
           </div>
           <time dateTime={date.toISOString()} className="flex min-w-18 flex-col items-center rounded-xl border border-neutral-800 bg-black px-2 py-2 uppercase">

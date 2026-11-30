@@ -15,10 +15,9 @@ const NearbyMap = dynamic(() => import("./nearby/NearbyMap"), {
 interface HomeNearbyProps {
   events: MapMarkerEvent[];
   nearbyHref: string;
-  signedIn: boolean;
 }
 
-export function HomeNearby({ events, nearbyHref, signedIn }: HomeNearbyProps) {
+export function HomeNearby({ events, nearbyHref }: HomeNearbyProps) {
   const [position, setPosition] = useState<MapPosition | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState("");
@@ -53,7 +52,7 @@ export function HomeNearby({ events, nearbyHref, signedIn }: HomeNearbyProps) {
             Cerca de ti
           </h2>
           <p className="mt-2 text-sm text-neutral-300">
-            {signedIn ? "Explora los próximos eventos en el mapa." : "Inicia sesión para ver los eventos en el mapa."}
+            Explora los próximos eventos en el mapa.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

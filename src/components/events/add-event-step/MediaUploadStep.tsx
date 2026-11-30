@@ -84,7 +84,7 @@ export function MediaUploadStep({ setValue }: MediaUploadStepProps) {
             </div>
           </div>
           <div>
-            <h3 className="text-lg font-semibold mb-2">Arrastra tu archivo aquí</h3>
+            <h3 className="text-lg font-semibold mb-2">Imagen o video del evento *</h3>
             <p className="text-sm text-muted-foreground">o haz clic para seleccionar</p>
             <p className="text-xs text-muted-foreground mt-2">Soporta imágenes</p>
           </div>

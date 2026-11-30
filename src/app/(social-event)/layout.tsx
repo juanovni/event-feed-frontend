@@ -1,30 +1,23 @@
 "use client";
 
-import { Sidebar } from "@/components";
 import { usePathname } from "next/navigation";
-import { useAuthStore } from "@/store";
+import { AuthGuard, Sidebar } from "@/components";
 
-export default function FeedLayout({
-  children
-}: {
-  children: React.ReactNode;
-}) {
+const publicPaths = new Set(["/", "/explorar", "/nearby"]);
+export default function FeedLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isHome = pathname === "/";
-  const hasSidebar = useAuthStore(state => Boolean(state.user));
+  const isPublic = publicPaths.has(pathname);
   const isFullWidth = isHome || pathname === "/nearby";
+
   return (
     <main className="social-theme min-h-screen bg-black text-white">
-
       <Sidebar />
-
-      <div className={isHome ? `p-2 ${hasSidebar ? "md:ml-64" : ""}` : "md:ml-64 p-2 md:p-6 transition-all"}>
-
-        <div className={isFullWidth ? "w-full" : "max-w-5xl mx-auto"}>
-          {children}
+      <div className={`md:ml-64 ${isHome ? "p-2" : "p-2 md:p-6"}`}>
+        <div className={isFullWidth ? "w-full" : "mx-auto max-w-5xl"}>
+          {isPublic ? children : <AuthGuard>{children}</AuthGuard>}
         </div>
       </div>
-
     </main>
   );
 }

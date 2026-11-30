@@ -11,6 +11,7 @@ import { useAuthStore } from '@/store';
 import { Badge } from "@/components/ui/badge";
 import { PublisherBadge } from "../components/publisher-badge/PublisherBadge";
 import { cn } from "@/lib/utils";
+import { formatEventPlace } from "@/utils/event-location";
 import ExpandableText from "@/components/ui/expandable-text/ExpandableText";
 
 interface Props {
@@ -37,14 +38,16 @@ export const EventInformation = ({ event, distanceKm }: Props) => {
           {event.category && <Badge variant="secondary">{event.category}</Badge>}
         </div>
         {isEventOwner && <PublisherBadge isOwner={isEventOwner} />}
-        <div className="mt-2">
-          <ExpandableText text={event.description} maxLines={expanded ? 10 : 1} />
-        </div>
+        {event.description?.trim() && (
+          <div className="mt-2">
+            <ExpandableText text={event.description} maxLines={expanded ? 10 : 1} />
+          </div>
+        )}
       </div>
       <div className="text-sm space-y-2">
         <div className="flex items-center gap-2 text-smtext-muted-foreground">
           <MapPin className="size-5 shrink-0 text-primary" />
-          <span className="font-medium">{event.location}</span>
+          <span className="font-medium">{formatEventPlace(event)}</span>
           {typeof distanceKm === "number" && (
             <Badge variant="secondary" className="ml-auto shrink-0 font-medium">
               {formatDistance(distanceKm)}
