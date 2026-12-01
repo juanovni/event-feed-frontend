@@ -16,6 +16,7 @@ import {
   Menu,
   Plus,
   TicketCheckIcon,
+  UserRoundCog,
   UserPlus
 } from 'lucide-react';
 import { SidebarItem } from './SidebarItem';
@@ -63,6 +64,7 @@ export const Sidebar = () => {
     { label: 'Inicio', path: '/', icon: <House /> },
     ...(user?.role === "admin" ? [{ label: "Eventos por aprobar", path: "/admin/event-reviews", icon: <ClipboardCheck /> }] : []),
     ...(user?.role === "publisher" ? [{ label: "Mis eventos", path: "/my-events", icon: <CalendarDays /> }] : []),
+    ...(user?.role === "admin" ? [{ label: "Organizadores", path: "/admin/organizers", icon: <UserRoundCog /> }] : []),
     ...(user?.role === "admin" ? [{ label: "Liquidaciones", path: "/admin/settlements", icon: <TicketCheckIcon /> }] : []),
     ...(user?.role === "publisher" ? [{ label: "Mis ventas", path: "/sales", icon: <TicketCheckIcon /> }] : []),
     ...(user?.role === "publisher" || user?.role === "admin" || promoterAssignments.length ? [{ label: "Promotores", path: "/promoters", icon: <UserPlus /> }] : []),
