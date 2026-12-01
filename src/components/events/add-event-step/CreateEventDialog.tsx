@@ -235,13 +235,14 @@ export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventD
             <div className="px-6 py-4 border-t bg-muted/30">
               {step === 3 && (
                 <div className="mb-3 space-y-1 text-xs text-muted-foreground">
-                  <p>La comisión de TheNextTicket se define según el acuerdo de cada evento.</p>
-                  {commission && (
-                    <p>Referencia provisional: {formatReviewCommission("percent", commission.value)} sobre la base de las entradas pagadas, más {formatReviewCommission("percent", commission.taxValue)} de IVA sobre la comisión.</p>
+                  {commission ? (
+                    <>
+                      <p><strong>Comisión provisional de TheNextTicket</strong> · {formatReviewCommission("percent", commission.value)} sobre el precio de la entrada sin IVA, más IVA del {formatReviewCommission("percent", commission.taxValue)} sobre la comisión.</p>
+                      <p>Si durante la revisión se propone una comisión distinta, deberás aceptarla antes de publicar.</p>
+                    </>
+                  ) : (
+                    <p>La comisión de TheNextTicket se definirá durante la revisión. Deberás aceptarla antes de publicar.</p>
                   )}
-                  <p>{commission
-                    ? "Si la comisión acordada difiere de esta referencia, deberás aceptarla antes de publicar."
-                    : "Te pediremos aceptar la comisión acordada antes de publicar."}</p>
                 </div>
               )}
               {step === 1 ? (

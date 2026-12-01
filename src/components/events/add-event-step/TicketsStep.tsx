@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CircleHelp, Trash } from "lucide-react";
-import { getTicketSalePrice, ticketTaxRate } from "@/utils/ticket-sale-price";
+import { getTicketPriceWithTax, getTicketSalePrice, ticketTaxRate } from "@/utils/ticket-sale-price";
 import { PayphoneEstimate } from "./PayphoneEstimate";
 
 const formatPrice = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD" });
@@ -57,7 +57,14 @@ export function TicketsStep() {
       )}
 
       {fields.map((field, index) => {
-        const price = getTicketSalePrice(watch(`tickets.${index}.price`));
+        const enteredPrice = watch(`tickets.${index}.price`);
+        const price = getTicketSalePrice(enteredPrice);
+        const alternatives = price && !price.matchesTotal
+          ? [
+              getTicketPriceWithTax(price.base + (price.total > enteredPrice ? -0.01 : 0.01)),
+              price.total,
+            ].sort((a, b) => a - b)
+          : null;
         const priceId = `ticket-sale-price-${field.id}`;
         const breakdownId = `${priceId}-breakdown`;
 
@@ -99,9 +106,9 @@ export function TicketsStep() {
                         <p>Base {formatPrice.format(price.base)} · IVA ({(ticketTaxRate * 100).toLocaleString("es-EC")} %) {formatPrice.format(price.tax)}</p>
                         <p className="font-semibold text-foreground">Total por una entrada {formatPrice.format(price.total)}</p>
                       </>
-                    ) : (
+                    ) : alternatives && (
                       <p className="text-destructive">
-                        El redondeo del IVA no permite este importe en el checkout. Usa {formatPrice.format(price.total)} o ajusta el precio.
+                        Con el redondeo de IVA por entrada, los precios más cercanos son {formatPrice.format(alternatives[0])} y {formatPrice.format(alternatives[1])}. Elige uno para continuar.
                       </p>
                     )}
                   </div>
