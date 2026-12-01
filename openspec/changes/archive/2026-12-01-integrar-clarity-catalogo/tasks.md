@@ -8,4 +8,7 @@
 
 - [x] 2.1 Validar OpenSpec y compilar el frontend.
 - [x] 2.2 Comprobar en navegador la carga según consentimiento y la navegación al detalle.
-- [ ] 2.3 Revisar grabación y solicitudes en un proyecto de prueba de Clarity antes de habilitar producción.
+- [x] 2.3 Verificar grabación, aislamiento del detalle y retiro del consentimiento con Clarity real en Preview.
+- [x] 2.4 Confirmar una prueba real de captura en producción.
+
+La grabación inicial en Preview mostró Inicio y Explorar con texto enmascarado. El responsable del sitio confirmó las pruebas restantes en Preview y una prueba real en el dominio de producción.

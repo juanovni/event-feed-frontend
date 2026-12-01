@@ -1,4 +1,10 @@
-## ADDED Requirements
+# catalog-analytics Specification
+
+## Purpose
+
+Medir la navegación en el catálogo de TheNextTicket con Microsoft Clarity y consentimiento opcional, manteniendo fuera de la captura las pantallas de cuenta y compra.
+
+## Requirements
 
 ### Requirement: Consentimiento para la captura de catálogo
 
