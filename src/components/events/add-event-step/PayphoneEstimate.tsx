@@ -9,7 +9,6 @@ type Estimate = {
   buyerTotalCents: number;
   processingCents: number;
   platformFeeCents: number;
-  afterProcessingCents: number;
   estimatedOrganizerCents: number;
 };
 
@@ -42,7 +41,7 @@ export function PayphoneEstimate({ baseCents, totalCents }: { baseCents: number;
 
   return (
     <div className="space-y-2 rounded-xl border bg-muted/40 p-3 text-sm">
-      <p className="font-semibold">Estimación con Payphone</p>
+      <p className="font-semibold">Estimación por entrada</p>
       <div aria-live="polite">
         {current && isError ? (
           <p className="text-xs text-muted-foreground">No pudimos calcular la estimación en este momento.</p>
@@ -54,30 +53,22 @@ export function PayphoneEstimate({ baseCents, totalCents }: { baseCents: number;
               <dl className="space-y-1.5 text-xs">
                 <div className="flex justify-between gap-3">
                   <dt>El comprador paga</dt>
-                  <dd className="font-semibold tabular-nums">{formatCents(data.buyerTotalCents)}</dd>
+                  <dd className="shrink-0 font-semibold tabular-nums">{formatCents(data.buyerTotalCents)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 text-muted-foreground">
-                  <dt>Payphone (comisión + IVA)</dt>
-                  <dd className="tabular-nums">{formatCents(-data.processingCents || 0)}</dd>
+                  <dt>Costo de PayPhone que asumes (comisión + IVA)</dt>
+                  <dd className="shrink-0 tabular-nums">{formatCents(-data.processingCents || 0)}</dd>
                 </div>
-                <div className="flex justify-between gap-3 border-t pt-2 font-semibold">
-                  <dt>Saldo después de Payphone</dt>
-                  <dd className="tabular-nums">{formatCents(data.afterProcessingCents)}</dd>
+                <div className="flex justify-between gap-3 text-muted-foreground">
+                  <dt>Comisión provisional de TheNextTicket (IVA incluido)</dt>
+                  <dd className="shrink-0 tabular-nums">{formatCents(-data.platformFeeCents || 0)}</dd>
                 </div>
-                {data.platformFeeCents > 0 && (
-                  <>
-                    <div className="flex justify-between gap-3 text-muted-foreground">
-                      <dt>Comisión provisional de TheNextTicket (IVA incluido)</dt>
-                      <dd className="tabular-nums">{formatCents(-data.platformFeeCents)}</dd>
-                    </div>
-                    <div className="flex justify-between gap-3 border-t pt-2 font-semibold">
-                      <dt>Liquidación con la comisión de referencia</dt>
-                      <dd className="tabular-nums">{formatCents(data.estimatedOrganizerCents)}</dd>
-                    </div>
-                  </>
-                )}
+                <div className="flex justify-between gap-3 border-t pt-2 text-sm font-semibold">
+                  <dt>Recibirías aproximadamente</dt>
+                  <dd className="shrink-0 tabular-nums">{formatCents(data.estimatedOrganizerCents)}</dd>
+                </div>
               </dl>
-              <p className="mt-2 text-xs text-muted-foreground">Estimación por una entrada. El costo real se confirma en la liquidación.</p>
+              <p className="mt-2 text-xs text-muted-foreground">La liquidación final puede variar según la comisión acordada con TheNextTicket y el costo real de PayPhone.</p>
             </>
           )
         ) : (
