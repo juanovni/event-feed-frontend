@@ -9,9 +9,10 @@ import { Button } from "@/components/ui/button";
 
 interface Props {
   event: Event;
+  className?: string;
 }
 
-export const InterestedButton = ({ event }: Props) => {
+export const InterestedButton = ({ event, className }: Props) => {
   const { requireAuth } = useRequireAuth();
   const { mutate: toggleInterest } = useToggleInterest();
   const localInterest = useInterestStore((state) => state.interestOverrides[event.id]);
@@ -40,8 +41,16 @@ export const InterestedButton = ({ event }: Props) => {
 
   return (
     <Button
+      type="button"
+      aria-pressed={isInterested}
       onClick={handleClick}
-      className="h-11 rounded-full border-black/10 bg-white hover:bg-muted"
+      className={cn(
+        "h-11 rounded-full bg-white hover:bg-muted",
+        isInterested
+          ? "border border-black text-[var(--brand-accent)] hover:text-[var(--brand-accent)]"
+          : "border-black/10",
+        className,
+      )}
       variant={isInterested ? "secondary" : "outline"}
     >
       <ThumbsUp

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 const focusStyle = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-accent)]";
 
@@ -37,13 +38,17 @@ export function HomeBanner({ exploreHref }: HomeBannerProps) {
             Descubre experiencias únicas cerca de ti y encuentra planes que realmente valen la pena.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <Link href={exploreHref} className={`brand-button brand-button-motion brand-button-prominent inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 transition-all ${focusStyle}`}>
-              Explorar eventos <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-            <Link href="/como-funciona" className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/30 bg-black/30 px-6 text-sm font-semibold text-white transition-colors hover:bg-white/10 ${focusStyle}`}>
-              <Play className="size-4" aria-hidden="true" />
-              Cómo funciona
-            </Link>
+            <Button asChild size="lg" className={`brand-button brand-button-motion brand-button-prominent min-h-12 rounded-full has-[>svg]:px-6 ${focusStyle}`}>
+              <Link href={exploreHref}>
+                Explorar eventos <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="lg" className={`min-h-12 rounded-full border-white/30 bg-black/30 text-white hover:bg-white/10 has-[>svg]:px-6 ${focusStyle}`}>
+              <Link href="/como-funciona">
+                <Play className="size-4" aria-hidden="true" />
+                Cómo funciona
+              </Link>
+            </Button>
           </div>
         </div>
       </div>
