@@ -226,6 +226,7 @@ export function EventDetailPage({ event }: Props) {
   const { data: galleryImages } = useEventImages(event.id);
   const totalCost = getTotalPrice(event);
   const isEventOwner = user?.id === event.user.id;
+  const canUploadPhoto = isEventOwner && (user?.role === "publisher" || user?.role === "admin");
   const canViewAttendees = user?.role === "publisher";
   const isConfirmed = event.hasPaid || assist;
   const isPastEvent = new Date(event.eventDate).getTime() < Date.now();
@@ -310,12 +311,6 @@ export function EventDetailPage({ event }: Props) {
       });
     }
   }, [user, event.id, event.isInterested, isEventOwner, isConfirmed, isPastEvent, handleAttendance, toggleInterest, setSaved]);
-
-  const handleOpenUpload = () => {
-    requireAuth(() => setOpenUpload(true), {
-      redirectTo: `/p/${event.slug}`,
-    });
-  };
 
   const handleOpenAttendees = () => {
     openAttendeesDialog({
@@ -592,18 +587,18 @@ export function EventDetailPage({ event }: Props) {
                       </Button>
                     )}
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className={`grid grid-cols-1 gap-3 ${canUploadPhoto ? "sm:grid-cols-2" : ""}`}>
                       <InterestedButton event={event} />
-                      <Button
-                        variant="outline"
-                        className="h-11 rounded-full border-black/10 bg-white hover:bg-muted"
-                        onClick={handleOpenUpload}
-                        disabled={!isConfirmed}
-                        title={isConfirmed ? "Publicar foto" : "Debes confirmar tu asistencia para publicar"}
-                      >
-                        <ImageUpIcon className="h-4 w-4" />
-                        Subir foto
-                      </Button>
+                      {canUploadPhoto && (
+                        <Button
+                          variant="outline"
+                          className="h-11 rounded-full border-black/10 bg-white hover:bg-muted"
+                          onClick={() => setOpenUpload(true)}
+                        >
+                          <ImageUpIcon className="h-4 w-4" />
+                          Subir foto
+                        </Button>
+                      )}
                     </div>
                   </div>
 
@@ -654,11 +649,13 @@ export function EventDetailPage({ event }: Props) {
         onSuccess={handlePaymentSuccess}
       />
 
-      <UploadGalleryImageDialog
-        open={openUpload}
-        onOpenChange={setOpenUpload}
-        eventId={event.id}
-      />
+      {canUploadPhoto && (
+        <UploadGalleryImageDialog
+          open={openUpload}
+          onOpenChange={setOpenUpload}
+          eventId={event.id}
+        />
+      )}
 
       {canViewAttendees && <EventAttendeesDialog />}
       {success && <SuccessModal onClose={() => setSuccess(false)} />}

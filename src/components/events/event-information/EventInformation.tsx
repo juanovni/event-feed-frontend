@@ -1,7 +1,7 @@
 "use client";
 
 import { getTicketPriceWithTax } from "@/utils/ticket-sale-price";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AvatarsFriendsWidget } from "@/components/ui/widgets/AvatarsFriendsWidget";
 import { NavigationWidget } from "@/components/ui/widgets/NavigationWidget";
 import { currencyFormat, formatDate, formatTime } from "@/utils";
@@ -17,6 +17,7 @@ import ExpandableText from "@/components/ui/expandable-text/ExpandableText";
 interface Props {
   event: Event;
   distanceKm?: number;
+  titleAction?: ReactNode;
 }
 
 const formatDistance = (distanceKm: number) => (
@@ -25,7 +26,7 @@ const formatDistance = (distanceKm: number) => (
     : `A ${distanceKm.toLocaleString("es-EC", { maximumFractionDigits: 1 })} km de ti`
 );
 
-export const EventInformation = ({ event, distanceKm }: Props) => {
+export const EventInformation = ({ event, distanceKm, titleAction }: Props) => {
   const [expanded, setExpanded] = useState(false);
   const { user } = useAuthStore();
   const isEventOwner = user?.id === event.user.id;
@@ -36,6 +37,7 @@ export const EventInformation = ({ event, distanceKm }: Props) => {
         <div className="flex items-center gap-2 mb-2">
           <h2 className="text-md md:text-xl font-bold text-balance flex-1">{event.title}</h2>
           {event.category && <Badge variant="secondary">{event.category}</Badge>}
+          {titleAction}
         </div>
         {isEventOwner && <PublisherBadge isOwner={isEventOwner} />}
         {event.description?.trim() && (

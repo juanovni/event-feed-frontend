@@ -17,9 +17,12 @@ interface EventMediaBlockProps {
   galleryImages: GalleryImage[];
   className?: string;
   objectFit?: "cover" | "contain";
+  variant?: "default" | "preview";
 }
 
-export function EventMediaBlock({ event, galleryImages, className, objectFit = "contain" }: EventMediaBlockProps) {
+export function EventMediaBlock({ event, galleryImages, className, objectFit = "contain", variant = "default" }: EventMediaBlockProps) {
+  const isPreview = variant === "preview";
+  const previewSize = "aspect-[4/3] max-h-72";
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => {
@@ -39,7 +42,7 @@ export function EventMediaBlock({ event, galleryImages, className, objectFit = "
               height={1400}
               alt={event.title}
               priority
-              className={`w-full aspect-[4/5] md:aspect-[4/7] max-h-[80vh] md:max-h-[74vh] ${objectFit === "cover" ? "object-cover" : "object-contain"} transition-transform duration-300 hover:scale-105 cursor-pointer`}
+              className={`w-full ${isPreview ? previewSize : "aspect-[4/5] md:aspect-[4/7] max-h-[80vh] md:max-h-[74vh]"} ${objectFit === "cover" ? "object-cover" : "object-contain"} transition-transform duration-300 hover:scale-105 cursor-pointer`}
             />
             {event.gallery && <GalleryPopup images={galleryImages} />}
           </>
@@ -47,11 +50,11 @@ export function EventMediaBlock({ event, galleryImages, className, objectFit = "
           <video
             src={event.mediaUrl}
             controls
-            className={`w-full aspect-[4/5] transition-transform duration-300 hover:scale-105 cursor-pointer ${objectFit === "cover" ? "object-cover" : "object-contain"} object-center rounded-xl sm:h-[clamp(240px,58vh,720px)]`}
+            className={`w-full ${isPreview ? previewSize : "aspect-[4/5] sm:h-[clamp(240px,58vh,720px)]"} transition-transform duration-300 hover:scale-105 cursor-pointer ${objectFit === "cover" ? "object-cover" : "object-contain"} object-center rounded-xl`}
             poster="https://images.pexels.com/photos/1181676/pexels-photo-1181676.jpeg?auto=compress&cs=tinysrgb&w=800"
           />
         )}
-        <Badge variant="secondary" className="absolute right-3 top-3">{event.category}</Badge>
+        {!isPreview && <Badge variant="secondary" className="absolute right-3 top-3">{event.category}</Badge>}
       </div>
     </div>
   );
