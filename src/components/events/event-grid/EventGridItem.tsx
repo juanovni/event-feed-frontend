@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { trackCatalogEvent } from "@/components/analytics/clarity-consent";
 import { Event } from "@/interfaces";
 import {
   ArrowRight,
@@ -162,7 +163,7 @@ export const EventGridItem = ({ event, distanceKm, variant = "default" }: Props)
           {!isPreview && secondaryActions}
           {isPreview && event.slug && (
             <Button asChild size="lg" className="brand-button brand-button-motion h-12 w-full rounded-full">
-              <Link href={`/p/${encodeURIComponent(event.slug)}`}>
+              <Link href={`/p/${encodeURIComponent(event.slug)}`} onClick={() => trackCatalogEvent("catalog_event_opened")}>
                 Ir al evento <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
             </Button>
