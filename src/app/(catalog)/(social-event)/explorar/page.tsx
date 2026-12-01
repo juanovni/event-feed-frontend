@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, MapPin, Search } from "lucide-react";
+import { trackCatalogEvent } from "@/components/analytics/clarity-consent";
 import { EventGridItem } from "@/components/events/event-grid/EventGridItem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,7 @@ export default function ExplorePage() {
   const hasFilters = Boolean(category || search.trim());
 
   function selectEvent(id: string) {
+    trackCatalogEvent("catalog_event_selected");
     setSelectedId(id);
     if (!window.matchMedia("(min-width: 64rem)").matches) {
       detailPanel.current?.focus({ preventScroll: true });

@@ -4,10 +4,10 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, LocateFixed, MapPin } from "lucide-react";
-import type { MapMarkerEvent, MapPosition } from "./nearby/NearbyMap";
+import type { MapMarkerEvent, MapPosition } from "@/app/(site)/(social-event)/nearby/NearbyMap";
 
 const mapHeight = "h-[360px] md:h-[500px]";
-const NearbyMap = dynamic(() => import("./nearby/NearbyMap"), {
+const NearbyMap = dynamic(() => import("@/app/(site)/(social-event)/nearby/NearbyMap"), {
   ssr: false,
   loading: () => <div className={`${mapHeight} animate-pulse bg-neutral-950`} role="status" aria-label="Cargando mapa" />,
 });
