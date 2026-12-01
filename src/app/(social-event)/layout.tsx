@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { AuthGuard } from "@/components/providers/AuthGuard";
 import { Sidebar } from "@/components/ui/sidebar/Sidebar";
 
-const publicPaths = new Set(["/", "/explorar", "/nearby"]);
+const publicPaths = new Set(["/", "/explorar", "/nearby", "/como-funciona"]);
 export default function FeedLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isHome = pathname === "/";

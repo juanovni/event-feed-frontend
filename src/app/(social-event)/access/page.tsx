@@ -42,14 +42,18 @@ export default function AccessPage() {
   const events = [...managed, ...assignments.filter(a => a.status === "accepted" && !managed.some(e => e.id === a.event.id)).map(a => a.event)];
   const canManage = managed.some(event => event.id === selected);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (eventId?: string | null) => {
     const [a, e] = await Promise.all([eventApi.get<Assignment[]>("/admission/assignments"), eventApi.get<Event[]>("/admission/managed-events")]);
     setAssignments(a.data);
     setManaged(e.data);
+    if (eventId && e.data.some(event => event.id === eventId)) {
+      setSelected(current => current || eventId);
+    }
   }, []);
 
   useEffect(() => {
-    refresh().catch(() => setError("No se pudieron cargar los eventos.")).finally(() => setLoading(false));
+    const eventId = new URLSearchParams(window.location.search).get("eventId");
+    refresh(eventId).catch(() => setError("No se pudieron cargar los eventos.")).finally(() => setLoading(false));
     return () => { active.current = false; const instance = reader.current; if (instance?.isScanning) void instance.stop().catch(() => {}); };
   }, [refresh]);
 
