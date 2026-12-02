@@ -356,6 +356,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
           <EventMediaBlock
             event={event}
             galleryImages={galleryImages || []}
+            showCategory={false}
             objectFit="contain"
             className="block overflow-hidden md:hidden"
           />
@@ -366,6 +367,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
               <EventMediaBlock
                 event={event}
                 galleryImages={galleryImages || []}
+                showCategory={false}
                 objectFit="cover"
                 className="hidden overflow-hidden rounded-xl border border-black/8 bg-white/85 shadow-[0_30px_90px_-45px_rgba(15,23,42,0.45)] backdrop-blur-sm md:block"
               />
@@ -477,6 +479,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                       <p className="text-xs font-medium uppercase tracking-[0.3em] text-muted-foreground">
                         Evento en TheNextTicket
                       </p>
+                      {event.category && <Badge variant="outline">{event.category}</Badge>}
                       <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                         {event.title}
                       </h1>

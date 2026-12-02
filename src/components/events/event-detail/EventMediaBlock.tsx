@@ -18,9 +18,10 @@ interface EventMediaBlockProps {
   className?: string;
   objectFit?: "cover" | "contain";
   variant?: "default" | "preview";
+  showCategory?: boolean;
 }
 
-export function EventMediaBlock({ event, galleryImages, className, objectFit = "contain", variant = "default" }: EventMediaBlockProps) {
+export function EventMediaBlock({ event, galleryImages, className, objectFit = "contain", variant = "default", showCategory = true }: EventMediaBlockProps) {
   const isPreview = variant === "preview";
   const previewSize = "aspect-[4/3] max-h-72";
   const [imageFailed, setImageFailed] = useState(false);
@@ -54,7 +55,7 @@ export function EventMediaBlock({ event, galleryImages, className, objectFit = "
             poster="https://images.pexels.com/photos/1181676/pexels-photo-1181676.jpeg?auto=compress&cs=tinysrgb&w=800"
           />
         )}
-        {!isPreview && <Badge variant="secondary" className="absolute right-3 top-3">{event.category}</Badge>}
+        {showCategory && !isPreview && <Badge variant="secondary" className="absolute right-3 top-3">{event.category}</Badge>}
       </div>
     </div>
   );

@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import EditProfileForm from "@/components/profile/EditProfileForm";
 import { Title } from "@/components/ui/title/Title";
+
+export const metadata: Metadata = { title: { absolute: "Editar perfil | TheNextTicket" } };
 
 export default function EditProfilePage() {
 
