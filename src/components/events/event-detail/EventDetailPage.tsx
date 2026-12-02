@@ -232,6 +232,15 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
   const canViewAttendees = user?.role === "publisher";
   const isConfirmed = event.hasPaid || assist;
   const isPastEvent = isArchive || new Date(event.eventDate).getTime() < Date.now();
+  const showMobilePurchase = totalCost > 0 && !isEventOwner && !isConfirmed && !isPastEvent;
+  const ticketPrices = showMobilePurchase
+    ? event.eventTicketTypes.map(ticket => getTicketPriceWithTax(ticket.price))
+    : [];
+  const mobilePurchasePrice = showMobilePurchase
+    ? [...new Set([Math.min(...ticketPrices), Math.max(...ticketPrices)])]
+      .map(price => `$${currencyFormat(price)}`)
+      .join(" – ")
+    : "";
   const priceLabel = getPriceLabel(event);
   const accessUrl = totalCost > 0 ? "/tickets" : `/ticket/${getAttendanceAccessPassId(event.id)}`;
   const eventSummary = [
@@ -329,7 +338,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
       />}
 
-      <main className="relative overflow-hidden">
+      <main className={`relative overflow-hidden ${showMobilePurchase ? "pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}>
         <div className="absolute inset-x-0 top-0 h-72" />
 
         <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-3 sm:gap-8 sm:px-6 sm:py-4 lg:px-8">
@@ -558,34 +567,36 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
 
                     <div className="space-y-3">
                       {!isEventOwner && (
-                        <Button
-                          size="lg"
-                          className={`h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 ${totalCost > 0 ? "brand-button-motion" : ""}`}
-                          onClick={handleAttendance}
-                          disabled={isConfirmed || isPastEvent || isSubmittingAttendance}
-                        >
-                          {isSubmittingAttendance ? (
-                            <>
-                              <LoaderCircle className="h-4 w-4 animate-spin" />
-                              Confirmando...
-                            </>
-                          ) : isConfirmed ? (
-                            <>
-                              <CheckCircle2 className="h-4 w-4" />
-                              Asistencia confirmada
-                            </>
-                          ) : totalCost > 0 ? (
-                            <>
-                              <CreditCard className="h-4 w-4" />
-                              Comprar entrada
-                            </>
-                          ) : (
-                            <>
-                              <Users className="h-4 w-4" />
-                              Confirmar asistencia
-                            </>
-                          )}
-                        </Button>
+                        <div className={showMobilePurchase ? "hidden md:block" : undefined}>
+                          <Button
+                            size="lg"
+                            className={`h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 ${totalCost > 0 ? "brand-button-motion" : ""}`}
+                            onClick={handleAttendance}
+                            disabled={isConfirmed || isPastEvent || isSubmittingAttendance}
+                          >
+                            {isSubmittingAttendance ? (
+                              <>
+                                <LoaderCircle className="h-4 w-4 animate-spin" />
+                                Confirmando...
+                              </>
+                            ) : isConfirmed ? (
+                              <>
+                                <CheckCircle2 className="h-4 w-4" />
+                                Asistencia confirmada
+                              </>
+                            ) : totalCost > 0 ? (
+                              <>
+                                <CreditCard className="h-4 w-4" />
+                                Comprar entrada
+                              </>
+                            ) : (
+                              <>
+                                <Users className="h-4 w-4" />
+                                Confirmar asistencia
+                              </>
+                            )}
+                          </Button>
+                        </div>
                       )}
 
                       {isConfirmed && (
@@ -657,6 +668,19 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
           />}
         </div>
       </main>
+
+      {showMobilePurchase && (
+        <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 items-center gap-3 border-t border-neutral-800 bg-neutral-950 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg md:hidden">
+          <div className="min-w-0 text-center text-white">
+            <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Entradas</p>
+            <p className="text-sm font-semibold tabular-nums">{mobilePurchasePrice}</p>
+          </div>
+          <Button type="button" size="lg" className="brand-button brand-button-motion h-12 w-full rounded-full px-2 text-xs min-[360px]:text-sm" onClick={handleAttendance}>
+            <CreditCard className="h-4 w-4" aria-hidden="true" />
+            Comprar entradas
+          </Button>
+        </div>
+      )}
 
       {!isArchive && <PaymentModal
         event={event}
