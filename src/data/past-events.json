@@ -1,0 +1,46 @@
+[
+  {
+    "title": "Vibrasween",
+    "city": "General Villamil Playas",
+    "day": "30",
+    "month": "oct",
+    "image": "vibrasween",
+    "slug": "vibrasween",
+    "date": "30 de octubre",
+    "eventDate": "2026-10-30T12:00:00-05:00",
+    "description": "Edición de Halloween en el Hotel Presidente Premium."
+  },
+  {
+    "title": "Vibras Beach Fest",
+    "city": "General Villamil Playas",
+    "day": "1–2",
+    "month": "ago",
+    "image": "vibras-beach-fest",
+    "slug": "vibras-beach-fest",
+    "date": "1 y 2 de agosto",
+    "eventDate": "2026-08-01T12:00:00-05:00",
+    "description": "Festival de playa en General Villamil Playas."
+  },
+  {
+    "title": "Savage Halloween · J King y Maximan",
+    "city": "Guayaquil",
+    "day": "24",
+    "month": "oct",
+    "image": "savage-halloween",
+    "slug": "savage-halloween-j-king-y-maximan",
+    "date": "24 de octubre",
+    "eventDate": "2025-10-24T12:00:00-05:00",
+    "description": "Presentación de J King y Maximan en Savage Halloween."
+  },
+  {
+    "title": "Savage Horror Story · RD Maravilla",
+    "city": "Guayaquil",
+    "day": "26",
+    "month": "oct",
+    "image": "savage-horror-story",
+    "slug": "savage-horror-story-rd-maravilla",
+    "date": "26 de octubre",
+    "eventDate": "2024-10-26T12:00:00-05:00",
+    "description": "Presentación de RD Maravilla en Savage Horror Story."
+  }
+]

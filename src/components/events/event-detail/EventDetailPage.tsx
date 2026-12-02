@@ -57,6 +57,7 @@ import SuccessModal from "../components/processing-modal/SuccessModal";
 
 interface Props {
   event: Event;
+  archiveDateLabel?: string;
 }
 
 const ATTENDANCE_PROCESSING_DELAY_MS = 2000;
@@ -211,7 +212,7 @@ function OrganizerEventsSection({ organizerId, organizerName, currentEventId }: 
   );
 }
 
-export function EventDetailPage({ event }: Props) {
+export function EventDetailPage({ event, archiveDateLabel }: Props) {
   const { user } = useAuthStore();
   const openAttendeesDialog = useEventAttendeesDialogStore((state) => state.openDialog);
   const { requireAuth } = useRequireAuth();
@@ -223,13 +224,14 @@ export function EventDetailPage({ event }: Props) {
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [openUpload, setOpenUpload] = useState(false);
   const [isSubmittingAttendance, setIsSubmittingAttendance] = useState(false);
-  const { data: galleryImages } = useEventImages(event.id);
+  const isArchive = archiveDateLabel !== undefined;
+  const { data: galleryImages } = useEventImages(event.id, !isArchive);
   const totalCost = getTotalPrice(event);
   const isEventOwner = user?.id === event.user.id;
   const canUploadPhoto = isEventOwner && (user?.role === "publisher" || user?.role === "admin");
   const canViewAttendees = user?.role === "publisher";
   const isConfirmed = event.hasPaid || assist;
-  const isPastEvent = new Date(event.eventDate).getTime() < Date.now();
+  const isPastEvent = isArchive || new Date(event.eventDate).getTime() < Date.now();
   const priceLabel = getPriceLabel(event);
   const accessUrl = totalCost > 0 ? "/tickets" : `/ticket/${getAttendanceAccessPassId(event.id)}`;
   const eventSummary = [
@@ -294,7 +296,7 @@ export function EventDetailPage({ event }: Props) {
   }, [attendEvent, event, requireAuth, totalCost]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || isArchive) return;
     const intent = takeEventIntent(event.id);
     if (intent === "JOIN" && !isEventOwner && !isConfirmed && !isPastEvent) {
       handleAttendance();
@@ -310,7 +312,7 @@ export function EventDetailPage({ event }: Props) {
         onSuccess: () => toast.success("Evento guardado"),
       });
     }
-  }, [user, event.id, event.isInterested, isEventOwner, isConfirmed, isPastEvent, handleAttendance, toggleInterest, setSaved]);
+  }, [user, isArchive, event.id, event.isInterested, isEventOwner, isConfirmed, isPastEvent, handleAttendance, toggleInterest, setSaved]);
 
   const handleOpenAttendees = () => {
     openAttendeesDialog({
@@ -321,11 +323,11 @@ export function EventDetailPage({ event }: Props) {
 
   return (
     <>
-      <script
+      {!isArchive && <script
         type="application/ld+json"
         suppressHydrationWarning
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
-      />
+      />}
 
       <main className="relative overflow-hidden">
         <div className="absolute inset-x-0 top-0 h-72" />
@@ -335,12 +337,14 @@ export function EventDetailPage({ event }: Props) {
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:gap-3 sm:text-sm">
               <span className="flex items-center gap-2 rounded-full border border-black/5 bg-white/70 px-3 py-1.5 shadow-sm">
                 <CalendarDays className="h-4 w-4" />
-                {formatDate(event.eventDate)}
+                {archiveDateLabel ?? formatDate(event.eventDate)}
               </span>
-              <span className="flex items-center gap-2 rounded-full border border-black/5 bg-white/70 px-3 py-1.5 shadow-sm">
-                <Clock3 className="h-4 w-4" />
-                {formatTime(event.eventDate)}
-              </span>
+              {!isArchive && (
+                <span className="flex items-center gap-2 rounded-full border border-black/5 bg-white/70 px-3 py-1.5 shadow-sm">
+                  <Clock3 className="h-4 w-4" />
+                  {formatTime(event.eventDate)}
+                </span>
+              )}
               {event.category && (
                 <span className="rounded-full border border-black/5 bg-white/70 px-3 py-1.5 shadow-sm">
                   {event.category}
@@ -367,70 +371,72 @@ export function EventDetailPage({ event }: Props) {
               />
 
               <div className="space-y-6">
-                <section aria-labelledby="event-community-title">
-                  <Card className="border-black/8 bg-white/88 py-0 shadow-[0_25px_80px_-50px_rgba(15,23,42,0.45)] backdrop-blur-sm">
-                    <CardContent className="space-y-5 p-4 sm:p-6">
-                      <div className="space-y-1">
-                        <p className="text-xs font-medium uppercase tracking-[0.3em] text-muted-foreground">
-                          Comunidad
-                        </p>
-                        <h2 id="event-community-title" className="text-lg font-semibold text-foreground">
-                          La gente detrás del plan
-                        </h2>
-                      </div>
-
-                      {/* Organizer block */}
-                      <div className="space-y-3 rounded-xl border border-black/6 bg-white p-4">
-                        <p className="text-[11px] font-medium uppercase tracking-[0.3em] text-muted-foreground">
-                          Organiza
-                        </p>
-                        <div className="flex items-start justify-between gap-3">
-                          <AvatarProfile
-                            userId={event.user.id}
-                            name={event.user.name}
-                            username={event.user.username}
-                            image={event.user.avatar}
-                            className="h-12 w-12"
-                          />
-                          {!isEventOwner && <FollowerButton event={event} />}
+                {!isArchive && (
+                  <section aria-labelledby="event-community-title">
+                    <Card className="border-black/8 bg-white/88 py-0 shadow-[0_25px_80px_-50px_rgba(15,23,42,0.45)] backdrop-blur-sm">
+                      <CardContent className="space-y-5 p-4 sm:p-6">
+                        <div className="space-y-1">
+                          <p className="text-xs font-medium uppercase tracking-[0.3em] text-muted-foreground">
+                            Comunidad
+                          </p>
+                          <h2 id="event-community-title" className="text-lg font-semibold text-foreground">
+                            La gente detrás del plan
+                          </h2>
                         </div>
-                        <p className="text-[13px] leading-relaxed text-muted-foreground">
-                          Sigue al anfitrión para estar al tanto de sus próximos planes.
-                        </p>
-                      </div>
 
-                      {/* Social affinity block */}
-                      <div className="space-y-3 rounded-xl border border-black/6 bg-white p-4">
-                        <p className="text-[11px] font-medium uppercase tracking-[0.3em] text-muted-foreground">
-                          Ya confirmaron
-                        </p>
-                        <AvatarsFriendsWidget eventId={event.id} />
-                      </div>
+                        {/* Organizer block */}
+                        <div className="space-y-3 rounded-xl border border-black/6 bg-white p-4">
+                          <p className="text-[11px] font-medium uppercase tracking-[0.3em] text-muted-foreground">
+                            Organiza
+                          </p>
+                          <div className="flex items-start justify-between gap-3">
+                            <AvatarProfile
+                              userId={event.user.id}
+                              name={event.user.name}
+                              username={event.user.username}
+                              image={event.user.avatar}
+                              className="h-12 w-12"
+                            />
+                            {!isEventOwner && <FollowerButton event={event} />}
+                          </div>
+                          <p className="text-[13px] leading-relaxed text-muted-foreground">
+                            Sigue al anfitrión para estar al tanto de sus próximos planes.
+                          </p>
+                        </div>
 
-                      {/* Stats row */}
-                      <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div className="rounded-xl bg-muted px-4 py-3">
-                          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Interesados</p>
-                          <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{event.interested}</p>
+                        {/* Social affinity block */}
+                        <div className="space-y-3 rounded-xl border border-black/6 bg-white p-4">
+                          <p className="text-[11px] font-medium uppercase tracking-[0.3em] text-muted-foreground">
+                            Ya confirmaron
+                          </p>
+                          <AvatarsFriendsWidget eventId={event.id} />
                         </div>
-                        <div className="rounded-xl bg-muted px-4 py-3">
-                          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Asistentes</p>
-                          <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{event.attendees}</p>
-                          {canViewAttendees && isEventOwner && (
-                            <Button
-                              type="button"
-                              variant="link"
-                              className="mt-1 h-auto p-0 text-xs text-muted-foreground"
-                              onClick={handleOpenAttendees}
-                            >
-                              Ver listado
-                            </Button>
-                          )}
+
+                        {/* Stats row */}
+                        <div className="grid grid-cols-2 gap-3 text-sm">
+                          <div className="rounded-xl bg-muted px-4 py-3">
+                            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Interesados</p>
+                            <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{event.interested}</p>
+                          </div>
+                          <div className="rounded-xl bg-muted px-4 py-3">
+                            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Asistentes</p>
+                            <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{event.attendees}</p>
+                            {canViewAttendees && isEventOwner && (
+                              <Button
+                                type="button"
+                                variant="link"
+                                className="mt-1 h-auto p-0 text-xs text-muted-foreground"
+                                onClick={handleOpenAttendees}
+                              >
+                                Ver listado
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </section>
+                      </CardContent>
+                    </Card>
+                  </section>
+                )}
 
                 {event.description?.trim() && (
                   <section aria-labelledby="event-details-title">
@@ -479,15 +485,17 @@ export function EventDetailPage({ event }: Props) {
                     <div className="flex items-center justify-between gap-4">
                       <div className="space-y-2">
                         <p className="text-xs font-medium uppercase tracking-[0.3em] text-muted-foreground">
-                          Inscripción
+                          {isArchive ? "Historial" : "Inscripción"}
                         </p>
                         <h2 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-                          Reserva tu lugar
+                          {isArchive ? "Evento pasado" : "Reserva tu lugar"}
                         </h2>
                       </div>
                       <div className="flex items-center gap-2">
 
-                        {isConfirmed ? (
+                        {isArchive ? (
+                          <Badge variant="secondary" className="rounded-full px-3 py-1">Finalizado</Badge>
+                        ) : isConfirmed ? (
                           <Badge variant="default" className="rounded-full px-3 py-1">
                             Confirmado
                           </Badge>
@@ -506,8 +514,8 @@ export function EventDetailPage({ event }: Props) {
                       <div className="flex items-start gap-3">
                         <CalendarDays className="mt-0.5 h-4 w-4 text-foreground" />
                         <div>
-                          <p className="font-medium text-foreground">{formatDate(event.eventDate)}</p>
-                          <p>{formatTime(event.eventDate)}</p>
+                          <p className="font-medium text-foreground">{archiveDateLabel ?? formatDate(event.eventDate)}</p>
+                          {!isArchive && <p>{formatTime(event.eventDate)}</p>}
                         </div>
                       </div>
                       <div className="flex items-start gap-3">
@@ -517,90 +525,95 @@ export function EventDetailPage({ event }: Props) {
                     </div>
                   </div>
 
-                  <div className="rounded-3xl bg-muted/70 p-4">
-                    <p className="text-xs font-medium uppercase tracking-[0.24em] text-muted-foreground">
-                      Acceso
-                    </p>
-                    <p className="mt-2 text-lg font-semibold text-foreground">{priceLabel}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {isPastEvent
-                        ? "Este evento ya finalizó. Puedes revisar sus detalles y la galería publicada."
-                        : isConfirmed
-                          ? "Tu confirmación ya está activa. Encontrarás el acceso y su QR dentro de Tickets."
-                          : "Reserva tu lugar y mantén tu confirmación sincronizada con el resto de la experiencia."}
-                    </p>
+                  {!isArchive && (
+                    <>
+                    <div className="rounded-3xl bg-muted/70 p-4">
+                      <p className="text-xs font-medium uppercase tracking-[0.24em] text-muted-foreground">
+                        Acceso
+                      </p>
+                      <p className="mt-2 text-lg font-semibold text-foreground">{priceLabel}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {isPastEvent
+                          ? "Este evento ya finalizó. Puedes revisar sus detalles y la galería publicada."
+                          : isConfirmed
+                            ? "Tu confirmación ya está activa. Encontrarás el acceso y su QR dentro de Tickets."
+                            : "Reserva tu lugar y mantén tu confirmación sincronizada con el resto de la experiencia."}
+                      </p>
 
-                    {event.eventTicketTypes?.length > 0 && (
-                      <div className="mt-4 space-y-3 rounded-2xl border border-black/6 bg-white/80 p-4">
-                        {event.eventTicketTypes.map((ticket) => (
-                          <p className="text-sm text-muted-foreground" key={ticket.id}>
-                            <span className="font-medium text-foreground">{ticket.name}</span>
-                            {" · "}{ticket.price > 0 ? `$${currencyFormat(getTicketPriceWithTax(ticket.price))}` : "Gratis"}{" · "}{ticket.quantity} disponibles
-                            {ticket.validUntil ? ` · Válido hasta ${formatDate(new Date(ticket.validUntil))}` : ""}
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-3">
-                    {!isEventOwner && (
-                      <Button
-                        size="lg"
-                        className={`h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 ${totalCost > 0 ? "brand-button-motion" : ""}`}
-                        onClick={handleAttendance}
-                        disabled={isConfirmed || isPastEvent || isSubmittingAttendance}
-                      >
-                        {isSubmittingAttendance ? (
-                          <>
-                            <LoaderCircle className="h-4 w-4 animate-spin" />
-                            Confirmando...
-                          </>
-                        ) : isConfirmed ? (
-                          <>
-                            <CheckCircle2 className="h-4 w-4" />
-                            Asistencia confirmada
-                          </>
-                        ) : totalCost > 0 ? (
-                          <>
-                            <CreditCard className="h-4 w-4" />
-                            Comprar entrada
-                          </>
-                        ) : (
-                          <>
-                            <Users className="h-4 w-4" />
-                            Confirmar asistencia
-                          </>
-                        )}
-                      </Button>
-                    )}
-
-                    {isConfirmed && (
-                      <Button
-                        asChild
-                        variant="outline"
-                        className="h-11 w-full rounded-full border-black/10 bg-white hover:bg-muted"
-                      >
-                        <Link href={accessUrl}>
-                          {totalCost > 0 ? "Ver mis tickets" : "Ver mi QR de acceso"}
-                        </Link>
-                      </Button>
-                    )}
-
-                    <div className={`grid grid-cols-1 gap-3 ${canUploadPhoto ? "sm:grid-cols-2" : ""}`}>
-                      <InterestedButton event={event} />
-                      {canUploadPhoto && (
-                        <Button
-                          variant="outline"
-                          className="h-11 rounded-full border-black/10 bg-white hover:bg-muted"
-                          onClick={() => setOpenUpload(true)}
-                        >
-                          <ImageUpIcon className="h-4 w-4" />
-                          Subir foto
-                        </Button>
+                      {event.eventTicketTypes?.length > 0 && (
+                        <div className="mt-4 space-y-3 rounded-2xl border border-black/6 bg-white/80 p-4">
+                          {event.eventTicketTypes.map((ticket) => (
+                            <p className="text-sm text-muted-foreground" key={ticket.id}>
+                              <span className="font-medium text-foreground">{ticket.name}</span>
+                              {" · "}{ticket.price > 0 ? `$${currencyFormat(getTicketPriceWithTax(ticket.price))}` : "Gratis"}{" · "}{ticket.quantity} disponibles
+                              {ticket.validUntil ? ` · Válido hasta ${formatDate(new Date(ticket.validUntil))}` : ""}
+                            </p>
+                          ))}
+                        </div>
                       )}
                     </div>
-                  </div>
+
+                    <div className="space-y-3">
+                      {!isEventOwner && (
+                        <Button
+                          size="lg"
+                          className={`h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 ${totalCost > 0 ? "brand-button-motion" : ""}`}
+                          onClick={handleAttendance}
+                          disabled={isConfirmed || isPastEvent || isSubmittingAttendance}
+                        >
+                          {isSubmittingAttendance ? (
+                            <>
+                              <LoaderCircle className="h-4 w-4 animate-spin" />
+                              Confirmando...
+                            </>
+                          ) : isConfirmed ? (
+                            <>
+                              <CheckCircle2 className="h-4 w-4" />
+                              Asistencia confirmada
+                            </>
+                          ) : totalCost > 0 ? (
+                            <>
+                              <CreditCard className="h-4 w-4" />
+                              Comprar entrada
+                            </>
+                          ) : (
+                            <>
+                              <Users className="h-4 w-4" />
+                              Confirmar asistencia
+                            </>
+                          )}
+                        </Button>
+                      )}
+
+                      {isConfirmed && (
+                        <Button
+                          asChild
+                          variant="outline"
+                          className="h-11 w-full rounded-full border-black/10 bg-white hover:bg-muted"
+                        >
+                          <Link href={accessUrl}>
+                            {totalCost > 0 ? "Ver mis tickets" : "Ver mi QR de acceso"}
+                          </Link>
+                        </Button>
+                      )}
+
+                      <div className={`grid grid-cols-1 gap-3 ${canUploadPhoto ? "sm:grid-cols-2" : ""}`}>
+                        <InterestedButton event={event} />
+                        {canUploadPhoto && (
+                          <Button
+                            variant="outline"
+                            className="h-11 rounded-full border-black/10 bg-white hover:bg-muted"
+                            onClick={() => setOpenUpload(true)}
+                          >
+                            <ImageUpIcon className="h-4 w-4" />
+                            Subir foto
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    </>
+                  )}
 
                   <div className="rounded-3xl border border-black/6 bg-white p-4 text-sm text-muted-foreground">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -634,20 +647,20 @@ export function EventDetailPage({ event }: Props) {
           </div>
 
           {/* More from this organizer */}
-          <OrganizerEventsSection
+          {!isArchive && <OrganizerEventsSection
             organizerId={event.user.id}
             organizerName={event.user.name}
             currentEventId={event.id}
-          />
+          />}
         </div>
       </main>
 
-      <PaymentModal
+      {!isArchive && <PaymentModal
         event={event}
         open={showPaymentModal}
         onOpenChange={setShowPaymentModal}
         onSuccess={handlePaymentSuccess}
-      />
+      />}
 
       {canUploadPhoto && (
         <UploadGalleryImageDialog
