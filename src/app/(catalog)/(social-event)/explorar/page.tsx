@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { CalendarDays, MapPin, Search } from "lucide-react";
+import { trackCatalogEvent } from "@/components/analytics/clarity-consent";
 import { EventGridItem } from "@/components/events/event-grid/EventGridItem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -97,6 +98,11 @@ export default function ExplorePage() {
   const selectedEvent = filtered.find(event => event.id === selectedId) ?? filtered[0];
   const hasFilters = Boolean(category || search.trim());
 
+  function selectEvent(id: string) {
+    trackCatalogEvent("catalog_event_selected");
+    setSelectedId(id);
+  }
+
   function resetFilters() {
     setSearch("");
     setCategory(null);
@@ -163,7 +169,7 @@ export default function ExplorePage() {
                 {filtered.map(event => (
                   <li key={event.id} className="min-w-0">
                     {desktop ? (
-                      <ExploreCard event={event} selected={selectedEvent?.id === event.id} onSelect={() => setSelectedId(event.id)} />
+                      <ExploreCard event={event} selected={selectedEvent?.id === event.id} onSelect={() => selectEvent(event.id)} />
                     ) : (
                       <EventGridItem event={event} variant="preview" />
                     )}

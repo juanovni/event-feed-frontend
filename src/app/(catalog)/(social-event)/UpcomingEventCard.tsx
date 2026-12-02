@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { trackCatalogEvent } from "@/components/analytics/clarity-consent";
 import { Bookmark, CalendarDays, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { Event } from "@/interfaces";
@@ -27,6 +28,7 @@ export function UpcomingEventCard({ event, saved, saveDisabled, onToggleSaved }:
     <article className="relative overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950 transition-colors hover:border-[var(--brand-accent)]">
       <Link
         href={`/p/${encodeURIComponent(event.slug)}`}
+        onClick={() => trackCatalogEvent("catalog_event_opened")}
         className="block h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--brand-accent)]"
       >
         <div className="relative grid aspect-square place-items-center overflow-hidden bg-neutral-900">
