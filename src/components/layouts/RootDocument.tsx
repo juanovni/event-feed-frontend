@@ -6,9 +6,10 @@ import "@/app/globals.css";
 
 export const metadata: Metadata = {
   title: {
-    template: '%s - TheNextTicket',
-    default: 'TheNextTicket',
+    template: '%s | TheNextTicket',
+    default: 'Inicio | TheNextTicket',
   },
+  icons: { icon: { url: "/favicon.png", type: "image/png", sizes: "64x64" } },
   description: 'TheNextTicket es una plataforma de eventos sociales que te conecta con experiencias únicas cerca de ti. Descubre, comparte y únete a eventos organizados por personas como tú.',
 }
 
