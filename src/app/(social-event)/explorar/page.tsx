@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, MapPin, Search } from "lucide-react";
+import { CalendarDays, MapPin, Search } from "lucide-react";
 import { EventGridItem } from "@/components/events/event-grid/EventGridItem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,18 @@ const eventDate = new Intl.DateTimeFormat("es-EC", {
   minute: "2-digit",
   timeZone: "America/Guayaquil",
 });
+
+const desktopQuery = "(min-width: 64rem)";
+
+function subscribeToLayout(onChange: () => void) {
+  const media = window.matchMedia(desktopQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function isDesktopLayout() {
+  return window.matchMedia(desktopQuery).matches;
+}
 
 function normalizeSearch(value: string) {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-EC");
@@ -66,8 +78,7 @@ export default function ExplorePage() {
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string>();
-  const detailPanel = useRef<HTMLElement>(null);
-  const listHeading = useRef<HTMLHeadingElement>(null);
+  const desktop = useSyncExternalStore(subscribeToLayout, isDesktopLayout, () => true);
 
   const categories = useMemo(() => {
     const names = new Set(events?.flatMap(event => event.category ? [event.category] : []));
@@ -83,16 +94,8 @@ export default function ExplorePage() {
     )) ?? [];
   }, [events, category, search]);
 
-  const selectedEvent = events?.find(event => event.id === selectedId) ?? events?.[0];
+  const selectedEvent = filtered.find(event => event.id === selectedId) ?? filtered[0];
   const hasFilters = Boolean(category || search.trim());
-
-  function selectEvent(id: string) {
-    setSelectedId(id);
-    if (!window.matchMedia("(min-width: 64rem)").matches) {
-      detailPanel.current?.focus({ preventScroll: true });
-      detailPanel.current?.scrollIntoView({ block: "start" });
-    }
-  }
 
   function resetFilters() {
     setSearch("");
@@ -138,7 +141,7 @@ export default function ExplorePage() {
       <section aria-labelledby="explore-results">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 id="explore-results" ref={listHeading} tabIndex={-1} className="scroll-mt-16 text-2xl font-bold tracking-tight sm:text-3xl">Eventos</h2>
+            <h2 id="explore-results" className="text-2xl font-bold tracking-tight sm:text-3xl">Eventos</h2>
             {!isLoading && !isError && (
               <p role="status" className="text-sm text-neutral-400">{filtered.length} {filtered.length === 1 ? "resultado" : "resultados"}</p>
             )}
@@ -156,10 +159,14 @@ export default function ExplorePage() {
         ) : (
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] 2xl:gap-7">
             {filtered.length ? (
-              <ul className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-3">
+              <ul className={desktop ? "hidden min-w-0 grid-cols-2 gap-3 lg:grid xl:grid-cols-3" : "grid min-w-0 grid-cols-1 gap-4 lg:hidden"}>
                 {filtered.map(event => (
                   <li key={event.id} className="min-w-0">
-                    <ExploreCard event={event} selected={selectedEvent?.id === event.id} onSelect={() => selectEvent(event.id)} />
+                    {desktop ? (
+                      <ExploreCard event={event} selected={selectedEvent?.id === event.id} onSelect={() => setSelectedId(event.id)} />
+                    ) : (
+                      <EventGridItem event={event} variant="preview" />
+                    )}
                   </li>
                 ))}
               </ul>
@@ -174,14 +181,8 @@ export default function ExplorePage() {
               </div>
             )}
 
-            {selectedEvent && (
-              <aside id="explore-event-detail" ref={detailPanel} tabIndex={-1} aria-label={selectedEvent.title} className="min-w-0 scroll-mt-16 lg:sticky lg:top-6">
-                <button type="button" onClick={() => {
-                  listHeading.current?.focus({ preventScroll: true });
-                  listHeading.current?.scrollIntoView({ block: "start" });
-                }} className="mb-3 inline-flex items-center gap-1 text-sm text-[var(--brand-accent)] lg:hidden">
-                  <ArrowLeft className="size-4" aria-hidden="true" /> Resultados
-                </button>
+            {desktop && selectedEvent && (
+              <aside id="explore-event-detail" aria-label={selectedEvent.title} className="sticky top-6 hidden min-w-0 lg:block">
                 <div key={selectedEvent.id} className="brand-scrollbar rounded-2xl lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto">
                   <EventGridItem event={selectedEvent} variant="preview" />
                 </div>
