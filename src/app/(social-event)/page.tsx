@@ -5,6 +5,7 @@ import { useEvents } from "@/hooks/event/useEvent";
 import type { Event } from "@/interfaces";
 import { HomeBanner } from "./HomeBanner";
 import { HomeNearby } from "./HomeNearby";
+import { PastEvents } from "./PastEvents";
 import { UpcomingEventsCarousel } from "./UpcomingEventsCarousel";
 
 export default function HomePage() {
@@ -35,6 +36,8 @@ export default function HomePage() {
       />
 
       <HomeNearby events={mapEvents} nearbyHref={nearbyHref} />
+
+      <PastEvents />
     </div>
   );
 }

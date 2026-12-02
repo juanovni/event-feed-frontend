@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { EventDetailPage } from "@/components";
+import type { Event } from "@/interfaces";
+import pastEvents from "@/data/past-events.json";
 import { getEventBySlug } from "@/actions";
 import { EventPageContent } from "./EventPageContent";
 
@@ -23,6 +26,11 @@ const buildEventDescription = (event: Awaited<ReturnType<typeof getEventBySlug>>
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
+
+  const pastEvent = pastEvents.find(event => event.slug === slug);
+  if (pastEvent) {
+    return { title: pastEvent.title, description: `Evento pasado en ${pastEvent.city}, ${pastEvent.date}.` };
+  }
 
   try {
     const event = await getEventBySlug(slug);
@@ -80,6 +88,38 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default function EventPageBySlug({ params }: Props) {
+export default async function EventPageBySlug({ params }: Props) {
+  const { slug } = await params;
+  const pastEvent = pastEvents.find(event => event.slug === slug);
+
+  if (pastEvent) {
+    const eventDate = new Date(pastEvent.eventDate);
+    const event: Event = {
+      id: `archive-${slug}`,
+      slug,
+      title: pastEvent.title,
+      description: pastEvent.description,
+      mediaUrl: `/images/past-events/${pastEvent.image}.jpg`,
+      mediaType: "image",
+      city: pastEvent.city,
+      location: pastEvent.city,
+      eventDate,
+      timestamp: eventDate,
+      user: { id: "", name: "", username: "" },
+      cost: 0,
+      currency: "USD",
+      comments: [],
+      attendees: 0,
+      interested: 0,
+      isFollowing: false,
+      isInterested: false,
+      isAttending: false,
+      userStatus: "none",
+      eventTicketTypes: [],
+    };
+
+    return <EventDetailPage event={event} archiveDateLabel={pastEvent.date} />;
+  }
+
   return <EventPageContent params={params} />;
 }
