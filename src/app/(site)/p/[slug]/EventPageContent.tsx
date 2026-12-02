@@ -2,13 +2,24 @@
 
 import { use } from "react";
 import { useEventBySlug } from "@/hooks";
-import { EventDetailPage, EventSkeletonCard } from "@/components";
+import { EventSkeletonCard } from "@/components";
+import { EventDetailPage } from "@/components/events/event-detail/EventDetailPage";
+import type { Event } from "@/interfaces";
 
 interface Props {
   params: Promise<{ slug: string }>;
+  archive?: { event: Event; dateLabel: string };
 }
 
-export function EventPageContent({ params }: Props) {
+export function EventPageContent({ params, archive }: Props) {
+  if (archive) {
+    return <EventDetailPage event={archive.event} archiveDateLabel={archive.dateLabel} />;
+  }
+
+  return <LiveEventPage params={params} />;
+}
+
+function LiveEventPage({ params }: Pick<Props, "params">) {
   const { slug } = use(params);
   const { data: event, isLoading, isError } = useEventBySlug(slug);
 

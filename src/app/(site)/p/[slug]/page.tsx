@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { EventDetailPage } from "@/components";
 import type { Event } from "@/interfaces";
 import pastEvents from "@/data/past-events.json";
 import { getEventBySlug } from "@/actions";
@@ -118,7 +117,7 @@ export default async function EventPageBySlug({ params }: Props) {
       eventTicketTypes: [],
     };
 
-    return <EventDetailPage event={event} archiveDateLabel={pastEvent.date} />;
+    return <EventPageContent params={params} archive={{ event, dateLabel: pastEvent.date }} />;
   }
 
   return <EventPageContent params={params} />;
