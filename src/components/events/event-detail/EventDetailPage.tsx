@@ -222,6 +222,19 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
   const [assist, setAssist] = useState(event.hasPaid || event.isAttending);
   const [success, setSuccess] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [whatsappOrigin, setWhatsAppOrigin] = useState<{ eventId: string; token: string }>();
+  const whatsappCheckoutToken = whatsappOrigin?.eventId === event.id ? whatsappOrigin.token : undefined;
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const token = url.searchParams.get("wa");
+    if (token === null) return;
+    if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
+      setWhatsAppOrigin({ eventId: event.id, token });
+    }
+    url.searchParams.delete("wa");
+    window.history.replaceState(window.history.state, "", url);
+  }, [event.id]);
   const [openUpload, setOpenUpload] = useState(false);
   const [isSubmittingAttendance, setIsSubmittingAttendance] = useState(false);
   const isArchive = archiveDateLabel !== undefined;
@@ -290,15 +303,20 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
       {
         event,
         action: "JOIN",
+        whatsappCheckoutToken,
         redirectTo: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : `/p/${event.slug}`,
       }
     );
-  }, [attendEvent, event, requireAuth, totalCost]);
+  }, [attendEvent, event, requireAuth, totalCost, whatsappCheckoutToken]);
 
   useEffect(() => {
     if (!user || isArchive) return;
-    const intent = takeEventIntent(event.id);
+    const pending = takeEventIntent(event.id);
+    const intent = pending?.intent;
     if (intent === "JOIN" && !isEventOwner && !isConfirmed && !isPastEvent) {
+      if (pending?.whatsappCheckoutToken) {
+        setWhatsAppOrigin({ eventId: event.id, token: pending.whatsappCheckoutToken });
+      }
       handleAttendance();
     }
     if (intent === "INTEREST" && !event.isInterested && !isEventOwner) {
@@ -661,6 +679,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
       {!isArchive && <PaymentModal
         event={event}
         open={showPaymentModal}
+        whatsappCheckoutToken={whatsappCheckoutToken}
         onOpenChange={setShowPaymentModal}
         onSuccess={handlePaymentSuccess}
       />}

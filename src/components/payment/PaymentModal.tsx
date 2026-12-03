@@ -18,6 +18,7 @@ import { formatDate } from "@/utils";
 import { Button } from "../ui/button";
 import { eventApi } from "@/api/event.api";
 import { toast } from "sonner";
+import { isAxiosError } from "axios";
 import { useAuthStore } from "@/store";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,9 +28,10 @@ interface PaymentModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  whatsappCheckoutToken?: string;
 }
 
-export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
+export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken }: PaymentModalProps) {
   const router = useRouter();
   const user = useAuthStore(state => state.user);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -38,6 +40,8 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
   const [promoterChecking, setPromoterChecking] = useState(false);
   const [promoterError, setPromoterError] = useState("");
   const [step, setStep] = useState<"tickets" | "details">("tickets");
+  const [whatsappVerification, setWhatsAppVerification] = useState<{ code: string; url: string }>();
+  const [verificationLoading, setVerificationLoading] = useState(false);
   const phoneEdited = useRef(false);
   const [billing, setBilling] = useState({
     name: "", email: "", phone: "", documentType: "cedula", documentNumber: "", billingName: "",
@@ -45,6 +49,7 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
   useEffect(() => {
     if (open) {
       phoneEdited.current = false;
+      setWhatsAppVerification(undefined);
       const name = [user?.name, user?.lastName].filter(Boolean).join(" ");
       setBilling({ name, email: user?.email ?? "", phone: user?.phone ?? "", documentType: "cedula", documentNumber: "", billingName: name });
       setStep("tickets");
@@ -134,6 +139,22 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
     return () => { active = false; };
   }, [open, items]);
 
+  const prepareWhatsAppVerification = async () => {
+    setVerificationLoading(true);
+    try {
+      const { data } = await eventApi.post<{ code: string; url: string }>("/payments/whatsapp-verification", {
+        eventId: event.id, whatsappCheckoutToken,
+      });
+      const url = new URL(data.url);
+      if (url.origin !== "https://wa.me") throw new Error("Enlace inválido.");
+      setWhatsAppVerification({ code: data.code, url: url.href });
+    } catch {
+      toast.error("No se pudo generar el enlace de verificación.");
+    } finally {
+      setVerificationLoading(false);
+    }
+  };
+
   const handlePayment = async () => {
     if (!items.length || !quote || !termsAccepted || (promoterCode.trim() && promoter?.code !== promoterCode.trim())) return;
     const idPattern = billing.documentType === "cedula" ? /^\d{10}$/ : billing.documentType === "ruc" ? /^\d{13}$/ : /^[a-zA-Z0-9-]{3,30}$/;
@@ -144,7 +165,7 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
     }
     setIsProcessing(true);
     try {
-      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, ...(promoter ? { promoterCode: promoter.code } : {}) });
+      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, whatsappCheckoutToken, whatsappVerificationCode: whatsappVerification?.code, ...(promoter ? { promoterCode: promoter.code } : {}) });
       if (data.status === "approved" && typeof data.ticketId === "string") {
         router.push(`/ticket/${encodeURIComponent(data.ticketId)}`);
         return;
@@ -154,8 +175,11 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
         throw new Error("La dirección de pago no es válida");
       }
       window.location.assign(url.href);
-    } catch {
-      toast.error("No se pudo iniciar el pago. Inténtalo nuevamente.");
+    } catch (error) {
+      const needsVerification = isAxiosError(error) && error.response?.data?.code === "WHATSAPP_VERIFICATION_REQUIRED";
+      toast.error(needsVerification
+        ? "Envía el mensaje desde el chat original y reintenta, o continúa sin aviso por WhatsApp."
+        : "No se pudo iniciar el pago. Inténtalo nuevamente.");
       setIsProcessing(false);
     }
   };
@@ -267,6 +291,27 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
                   )}
                 </div>
 
+                {step === "details" && whatsappCheckoutToken && (
+                  <div className="space-y-2">
+                    {whatsappVerification ? (
+                      <>
+                        <p className="text-sm">Envía el mensaje desde el chat original y vuelve para pagar.</p>
+                        <Button asChild variant="outline">
+                          <a href={whatsappVerification.url} target="_blank" rel="noopener noreferrer">
+                            Abrir WhatsApp para verificar
+                          </a>
+                        </Button>
+                        <Button type="button" variant="ghost" onClick={() => setWhatsAppVerification(undefined)}>
+                          Continuar sin aviso por WhatsApp
+                        </Button>
+                      </>
+                    ) : (
+                      <Button type="button" variant="outline" disabled={verificationLoading} onClick={prepareWhatsAppVerification}>
+                        {verificationLoading ? "Preparando verificación…" : "Recibir confirmación por WhatsApp"}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 {step === "details" && (
                   <label className="flex items-start gap-3 text-sm">
                     <input
