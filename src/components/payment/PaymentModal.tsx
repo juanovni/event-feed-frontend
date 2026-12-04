@@ -19,6 +19,7 @@ import { Button } from "../ui/button";
 import { eventApi } from "@/api/event.api";
 import { toast } from "sonner";
 import { isAxiosError } from "axios";
+import { clearCheckoutKey, getCheckoutKey, rememberCheckoutAttempt, type CheckoutKey } from "@/utils/payment-checkout-key";
 import { useAuthStore } from "@/store";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,6 +44,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   const [whatsappVerification, setWhatsAppVerification] = useState<{ code: string; url: string }>();
   const [verificationLoading, setVerificationLoading] = useState(false);
   const phoneEdited = useRef(false);
+  const checkoutKeyRef = useRef<CheckoutKey | null>(null);
   const [billing, setBilling] = useState({
     name: "", email: "", phone: "", documentType: "cedula", documentNumber: "", billingName: "",
   });
@@ -156,17 +158,29 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   };
 
   const handlePayment = async () => {
-    if (!items.length || !quote || !termsAccepted || (promoterCode.trim() && promoter?.code !== promoterCode.trim())) return;
+    if (!user?.id || !items.length || !quote || !termsAccepted || (promoterCode.trim() && promoter?.code !== promoterCode.trim())) return;
     const idPattern = billing.documentType === "cedula" ? /^\d{10}$/ : billing.documentType === "ruc" ? /^\d{13}$/ : /^[a-zA-Z0-9-]{3,30}$/;
     if (!billing.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billing.email.trim()) ||
         billing.phone.trim().length < 5 || !billing.billingName.trim() || !idPattern.test(billing.documentNumber.trim())) {
       toast.error("Completa tus datos y revisa el número de identificación.");
       return;
     }
+    const storageKey = `checkout-key:${user.id}:${event.id}`;
+    let checkoutKey = checkoutKeyRef.current;
+    if (checkoutKey?.storageKey !== storageKey) {
+      try {
+        checkoutKey = getCheckoutKey(user.id, event.id);
+      } catch {
+        checkoutKey = { storageKey, value: crypto.randomUUID() };
+      }
+      checkoutKeyRef.current = checkoutKey;
+    }
     setIsProcessing(true);
     try {
-      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, whatsappCheckoutToken, whatsappVerificationCode: whatsappVerification?.code, ...(promoter ? { promoterCode: promoter.code } : {}) });
+      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, whatsappCheckoutToken, whatsappVerificationCode: whatsappVerification?.code, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
       if (data.status === "approved" && typeof data.ticketId === "string") {
+        checkoutKeyRef.current = null;
+        try { clearCheckoutKey(checkoutKey); } catch { /* Checkout can continue without storage. */ }
         router.push(`/ticket/${encodeURIComponent(data.ticketId)}`);
         return;
       }
@@ -174,12 +188,25 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
       if (url.protocol !== "https:" || !["pay.payphonetodoesposible.com", "payphonetodoesposible.com"].includes(url.hostname)) {
         throw new Error("La dirección de pago no es válida");
       }
+      if (typeof data.attemptId === "string") {
+        try { rememberCheckoutAttempt(data.attemptId, checkoutKey); } catch { /* Checkout can continue without storage. */ }
+      }
       window.location.assign(url.href);
     } catch (error) {
-      const needsVerification = isAxiosError(error) && error.response?.data?.code === "WHATSAPP_VERIFICATION_REQUIRED";
-      toast.error(needsVerification
-        ? "Envía el mensaje desde el chat original y reintenta, o continúa sin aviso por WhatsApp."
-        : "No se pudo iniciar el pago. Inténtalo nuevamente.");
+      const code = isAxiosError(error) ? error.response?.data?.code : undefined;
+      if (code === "CHECKOUT_CLOSED" || code === "CHECKOUT_REJECTED" || code === "INVALID_CHECKOUT_KEY") {
+        checkoutKeyRef.current = null;
+        try { clearCheckoutKey(checkoutKey); } catch { /* Checkout can continue without storage. */ }
+      }
+      const messages: Record<string, string> = {
+        WHATSAPP_VERIFICATION_REQUIRED: "Envía el mensaje desde el chat original y reintenta, o continúa sin aviso por WhatsApp.",
+        CHECKOUT_PREPARING: "Seguimos verificando la solicitud de pago. Reintenta sin cambiar los datos.",
+        CHECKOUT_ALREADY_PENDING: "Ya tienes un intento de pago pendiente para este evento.",
+        CHECKOUT_KEY_CONFLICT: "Ya enviaste este checkout con otros datos. Revisa el intento anterior.",
+        CHECKOUT_CLOSED: "El intento anterior terminó. Vuelve a pulsar el botón para iniciar otro.",
+        CHECKOUT_REJECTED: "PayPhone rechazó la solicitud. Puedes volver a intentarlo.",
+      };
+      toast.error(messages[code] ?? "No se pudo iniciar el pago. Inténtalo nuevamente.");
       setIsProcessing(false);
     }
   };
