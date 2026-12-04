@@ -12,7 +12,7 @@ export default function FeedLayout({ children }: { children: React.ReactNode }) 
   const isFullWidth = isHome || pathname === "/nearby" || pathname === "/explorar";
 
   return (
-    <main className="social-theme min-h-screen bg-black text-white">
+    <main className="social-theme min-h-screen bg-black pb-[calc(4rem+env(safe-area-inset-bottom))] text-white md:pb-0">
       <Sidebar />
       <div className={`md:ml-64 ${isHome ? "p-2" : "p-2 md:p-6"}`}>
         <div className={isFullWidth ? "w-full" : "mx-auto max-w-5xl"}>

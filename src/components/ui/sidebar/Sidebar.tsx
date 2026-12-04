@@ -17,7 +17,8 @@ import {
   Plus,
   TicketCheckIcon,
   UserRoundCog,
-  UserPlus
+  UserPlus,
+  X,
 } from 'lucide-react';
 import { SidebarItem } from './SidebarItem';
 import { AvatarProfile } from '@/components/ui/avatar-profile/AvatarProfile';
@@ -59,6 +60,14 @@ export const Sidebar = () => {
     queryClient.clear();
     router.replace('/auth/login');
   }
+
+  const quickLinks = [
+    { label: "Inicio", path: "/", href: "/", icon: House },
+    { label: "Explorar", path: "/explorar", href: "/explorar", icon: Compass },
+    { label: "Mapa", path: "/nearby", href: "/nearby", icon: MapPin },
+    { label: "Tickets", path: "/tickets", href: user ? "/tickets" : getLoginHref("/tickets"), icon: TicketCheckIcon },
+    { label: "Perfil", path: "/profile", href: user ? `/profile/${user.id}` : getLoginHref("/profile"), icon: UserPlus },
+  ];
 
   const menuItems = [
     { label: 'Inicio', path: '/', icon: <House /> },
@@ -105,10 +114,32 @@ export const Sidebar = () => {
         type="button"
         aria-label="Abrir menú"
         aria-expanded={isMobileOpen}
-        className="md:hidden fixed top-4 left-4 z-50 bg-black text-white border border-neutral-700 p-2 rounded-lg shadow hover:text-[#e5ff00]"
+        aria-controls="main-sidebar"
+        className="md:hidden fixed top-4 right-4 z-50 bg-black text-white border border-neutral-700 p-2 rounded-lg shadow hover:text-[#e5ff00]"
       >
         <Menu className="size-5" aria-hidden="true" />
       </button>
+
+      <nav aria-label="Accesos rápidos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-neutral-800 bg-neutral-950 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] md:hidden">
+        {quickLinks.map(({ label, path, href, icon: Icon }) => {
+          const active = pathname === path || (path !== "/" && pathname.startsWith(`${path}/`))
+            || (path === "/tickets" && pathname.startsWith("/ticket/"));
+
+          return (
+            <Link
+              key={path}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-center text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--brand-accent)] ${active ? "text-[var(--brand-accent)]" : "text-neutral-200"}`}
+            >
+              <span className={`grid size-7 place-items-center rounded-full ${active ? "bg-neutral-800" : ""}`}>
+                <Icon className="size-5" aria-hidden="true" />
+              </span>
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
 
       {/* OVERLAY */}
       {isMobileOpen && (
@@ -120,14 +151,18 @@ export const Sidebar = () => {
 
 
       <div
+        id="main-sidebar"
         className={`
-      fixed top-0 left-0 flex h-dvh w-64 flex-col overflow-y-auto bg-black text-white border-r border-neutral-800 z-50
+      fixed top-0 right-0 md:right-auto md:left-0 flex h-dvh w-64 flex-col overflow-y-auto bg-black text-white border-l border-neutral-800 z-50 md:border-l-0 md:border-r
       transform transition-transform duration-300
-      ${isMobileOpen ? "translate-x-0" : "-translate-x-full"}
-      md:translate-x-0
+      ${isMobileOpen ? "visible translate-x-0" : "invisible translate-x-full"}
+      md:visible md:translate-x-0
     `}
       >
 
+        <button type="button" aria-label="Cerrar menú" onClick={() => setIsMobileOpen(false)} className="absolute right-4 top-4 grid size-10 place-items-center rounded-lg border border-neutral-700 focus-visible:outline-2 focus-visible:outline-[var(--brand-accent)] md:hidden">
+          <X className="size-5" aria-hidden="true" />
+        </button>
         <div className="flex h-[140px] shrink-0 items-center justify-start px-7 pb-3 pt-5">
           <Link href="/" aria-label="TheNextTicket, inicio" onClick={() => setIsMobileOpen(false)} className="rounded focus-visible:outline-2 focus-visible:outline-[#e5ff00]">
             <Image src="/images/logo/thenextticket-icon.png" width={866} height={470} alt="TheNextTicket" className="h-auto w-32 object-contain" priority />
