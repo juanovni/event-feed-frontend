@@ -176,8 +176,9 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
       checkoutKeyRef.current = checkoutKey;
     }
     setIsProcessing(true);
+    const eventSocialShareCode = new URLSearchParams(window.location.search).get("share") ?? undefined;
     try {
-      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, whatsappCheckoutToken, whatsappVerificationCode: whatsappVerification?.code, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
+      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, eventSocialShareCode, whatsappCheckoutToken, whatsappVerificationCode: whatsappVerification?.code, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
       if (data.status === "approved" && typeof data.ticketId === "string") {
         checkoutKeyRef.current = null;
         try { clearCheckoutKey(checkoutKey); } catch { /* Checkout can continue without storage. */ }

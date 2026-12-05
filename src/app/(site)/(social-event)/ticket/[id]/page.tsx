@@ -7,6 +7,7 @@ import { useEvents, useTicket } from "@/hooks";
 import { TicketDetails } from "../ui/TicketDetails";
 import { TicketEmpty } from "../ui/TicketEmpty";
 import { TicketHeader } from "../ui/TicketHeader";
+import { AttendanceShareButton } from "@/components/events/components/share-button/AttendanceShareButton";
 import { TicketSkeleton } from "../ui/TicketSkeleton";
 import { findAccessPassById, isAttendanceAccessPassId } from "@/utils";
 
@@ -43,6 +44,13 @@ export default function TicketPage({ params }: Props) {
   return (
     <div className="min-h-screen max-w-5xl mx-auto px-4 pt-8 pb-8 space-y-6">
       <TicketHeader event={accessPass.event} />
+      <section className="space-y-3 rounded-2xl border border-[#e5ff00]/30 bg-neutral-950 p-4 text-white" aria-labelledby="ticket-share">
+        <div>
+          <h2 id="ticket-share" className="font-semibold">¡Que todos sepan que vas!</h2>
+          <p className="text-sm text-neutral-400">Comparte tu plan con una tarjeta del evento.</p>
+        </div>
+        <AttendanceShareButton key={accessPass.event.id} eventId={accessPass.event.id} label="Compartir mi asistencia" />
+      </section>
       <div className="space-y-4">
         <TicketQRCode ticket={accessPass} />
 

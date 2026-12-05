@@ -6,6 +6,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { toast } from "sonner";
 import { useSavedEvents } from "@/hooks/event/useSavedEvents";
+import { AttendanceShareButton } from "@/components/events/components/share-button/AttendanceShareButton";
+import { eventApi } from "@/api/event.api";
 import { takeEventIntent } from "@/utils/event-login";
 import { formatEventPlace } from "@/utils/event-location";
 import {
@@ -236,6 +238,18 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
     window.history.replaceState(window.history.state, "", url);
   }, [event.id]);
   const [openUpload, setOpenUpload] = useState(false);
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("share");
+    if (!code || !/^[a-f0-9-]{36}$/i.test(code)) return;
+    try {
+      const key = "event-social-visitor";
+      const visitorId = sessionStorage.getItem(key) ?? crypto.randomUUID();
+      sessionStorage.setItem(key, visitorId);
+      void eventApi.post(`/events/${encodeURIComponent(event.id)}/social-share/visit`, { code, visitorId }).catch(() => {});
+    } catch {
+      // Visiting the event remains available without browser storage.
+    }
+  }, [event.id]);
   const [isSubmittingAttendance, setIsSubmittingAttendance] = useState(false);
   const isArchive = archiveDateLabel !== undefined;
   const { data: galleryImages } = useEventImages(event.id, !isArchive);
@@ -244,6 +258,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
   const canUploadPhoto = isEventOwner && (user?.role === "publisher" || user?.role === "admin");
   const canViewAttendees = user?.role === "publisher";
   const isConfirmed = event.hasPaid || assist;
+  const hasEntry = Boolean(user && (event.hasPaid || (totalCost === 0 && isConfirmed)));
   const isPastEvent = isArchive || new Date(event.eventDate).getTime() < Date.now();
   const showMobilePurchase = totalCost > 0 && !isEventOwner && !isConfirmed && !isPastEvent;
   const ticketPrices = showMobilePurchase
@@ -584,7 +599,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                     </div>
 
                     <div className="space-y-3">
-                      {!isEventOwner && (
+                      {!isEventOwner && !hasEntry && (
                         <div className={showMobilePurchase ? "hidden md:block" : undefined}>
                           <Button
                             size="lg"
@@ -617,7 +632,25 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                         </div>
                       )}
 
-                      {isConfirmed && (
+                      {hasEntry && (
+                        <section className="space-y-3 rounded-2xl border border-[#e5ff00]/30 bg-neutral-950 p-4 text-white">
+                          <p className="flex items-center gap-2 font-semibold text-[var(--brand-accent)]">
+                            <CheckCircle2 className="size-4" aria-hidden="true" />
+                            ¡Ya tienes tu entrada!
+                          </p>
+                          <AttendanceShareButton key={event.id} eventId={event.id} label="Invitar a mis amigos" />
+                          <Button asChild variant="outline" className="min-h-11 w-full rounded-full border-neutral-700 bg-transparent text-white hover:bg-neutral-800 hover:text-white">
+                            <Link href={accessUrl}>Ver mis entradas</Link>
+                          </Button>
+                          {totalCost > 0 && !isPastEvent && event.eventTicketTypes.some(ticket => ticket.quantity > 0 && (!ticket.validUntil || new Date(ticket.validUntil) > new Date())) && (
+                            <Button type="button" variant="outline" onClick={handleAttendance} className="min-h-11 w-full rounded-full border-neutral-700 bg-transparent text-white hover:bg-neutral-800 hover:text-white">
+                              Comprar más entradas
+                            </Button>
+                          )}
+                        </section>
+                      )}
+
+                      {isConfirmed && !hasEntry && (
                         <Button
                           asChild
                           variant="outline"
