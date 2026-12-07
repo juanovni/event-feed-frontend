@@ -1,27 +1,34 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { BarChart3, ChevronDown, DollarSign, Hourglass, Receipt, Ticket, Wallet } from "lucide-react";
 import { eventApi } from "@/api/event.api";
 import { useAuthStore } from "@/store";
-import { Title } from "@/components/ui/title/Title";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { SalesChannelCharts, type ChannelSale } from "./SalesChannelCharts";
+import { SalesAudienceCharts, type SalesAudience } from "./SalesAudienceCharts";
+import { SalesBreakdown, type SaleBreakdown } from "./SalesBreakdown";
+import { SalesGoalProgress } from "./SalesGoalProgress";
 import { OrganizerSettlementStatus } from "./OrganizerSettlementStatus";
 
-type Sale = {
+type Sale = SaleBreakdown & ChannelSale & {
   id: string;
   eventId: string;
   eventTitle: string;
+  eventDate?: string | null;
+  audience?: SalesAudience;
   currency: string;
-  ticketsSold: number;
+  buyerTotalCents: number;
   subtotalCents: number;
   taxCents: number;
-  buyerTotalCents: number;
   commissionCents: number;
   commissionTaxCents: number;
   estimatedProcessingCents: number;
   actualProcessingCents: number | null;
   estimatedOrganizerCents: number;
   reconciledOrganizerCents: number | null;
-  paidAt: string | null;
   availability: { status: "unconfigured" | "waiting" | "available"; availableAt: string | null };
   promoters: { commissionCents: number; paidCents: number; pendingCents: number; overpaidCents: number };
 };
@@ -30,28 +37,76 @@ function money(cents: number, currency: string) {
   return new Intl.NumberFormat("es-EC", { style: "currency", currency }).format(cents / 100);
 }
 
+const availabilityLabel = {
+  unconfigured: "Fecha sin configurar",
+  waiting: "En espera",
+  available: "Disponible para revisión",
+};
+
+function SalesStatistics({ group, eventTicketsSold }: {
+  group: { title: string; tickets: number; total: number; currency: string; sales: Sale[] };
+  eventTicketsSold: number;
+}) {
+  const { localities, eventDate } = group.sales[0];
+  const available = localities?.reduce((sum, locality) => sum + locality.quantity, 0);
+  const reserved = localities?.reduce((sum, locality) => sum + locality.reserved, 0) ?? 0;
+  const capacity = available === undefined ? 0 : eventTicketsSold + available + reserved;
+  const number = new Intl.NumberFormat("es-EC");
+  const metrics = [
+    {
+      label: "Entradas vendidas",
+      value: number.format(eventTicketsSold),
+      detail: capacity ? `${Math.round(eventTicketsSold / capacity * 100)} % del cupo (${number.format(capacity)})` : null,
+      icon: Ticket,
+    },
+    {
+      label: "Entradas disponibles",
+      value: available === undefined ? "—" : number.format(available),
+      detail: reserved ? `${number.format(reserved)} en reserva` : null,
+      icon: Hourglass,
+    },
+    { label: "Compras pagadas", value: number.format(group.sales.length), detail: null, icon: Receipt },
+    {
+      label: "Total pagado por compradores",
+      value: money(group.total, group.currency),
+      detail: group.tickets ? `Promedio por entrada: ${money(group.total / group.tickets, group.currency)}` : null,
+      icon: DollarSign,
+    },
+  ];
+
+  return (
+    <section aria-label={`Estadísticas de ${group.title}`} className="space-y-4">
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {metrics.map(({ label, value, detail, icon: Icon }) => (
+          <div key={label} className="min-w-0 rounded-xl border bg-card p-3 sm:p-4">
+            <dt className="flex items-start gap-2 text-sm text-muted-foreground">
+              <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />{label}
+            </dt>
+            <dd className="mt-2 break-words text-xl font-bold tabular-nums sm:text-2xl">{value}{detail && <span className="mt-1 block text-xs font-normal text-muted-foreground">{detail}</span>}</dd>
+          </div>
+        ))}
+      </dl>
+      <SalesGoalProgress sold={eventTicketsSold} goal={capacity} eventDate={eventDate} />
+      <SalesChannelCharts sales={group.sales} />
+      <SalesBreakdown sales={group.sales} currency={group.currency} />
+      <SalesAudienceCharts audience={group.sales[0].audience} />
+    </section>
+  );
+}
+
 export default function SalesPage() {
   const user = useAuthStore(state => state.user);
-  const [sales, setSales] = useState<Sale[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    if (user?.role !== "publisher") {
-      setLoading(false);
-      return;
-    }
-    let active = true;
-    eventApi.get<Sale[]>("/settlements/mine")
-      .then(({ data }) => { if (active) setSales(data); })
-      .catch(() => { if (active) setError(true); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [user?.role]);
+  const [selection, setSelection] = useState("");
+  const [view, setView] = useState<"stats" | "settlement">("stats");
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["organizer-sales", user?.id],
+    queryFn: async () => (await eventApi.get<Sale[]>("/settlements/mine")).data,
+    enabled: user?.role === "publisher",
+  });
 
   const groups = useMemo(() => {
     const result = new Map<string, { eventId: string; title: string; currency: string; tickets: number; total: number; commission: number; commissionTax: number; processing: number; amount: number; pending: number; sales: Sale[] }>();
-    for (const sale of sales) {
+    for (const sale of data ?? []) {
       const key = JSON.stringify([sale.eventId, sale.currency]);
       let group = result.get(key);
       if (!group) {
@@ -67,43 +122,107 @@ export default function SalesPage() {
       if (sale.actualProcessingCents === null) group.pending++;
       group.sales.push(sale);
     }
-    return [...result.values()];
-  }, [sales]);
+    return [...result.entries()];
+  }, [data]);
+  const selected = groups.find(([key]) => key === selection) ?? groups[0];
+
+  const group = selected?.[1];
+  const eventTicketsSold = groups.reduce((total, [, entry]) => entry.eventId === group?.eventId ? total + entry.tickets : total, 0);
 
   if (user?.role !== "publisher") {
     return <main className="p-8">Esta pantalla está disponible para organizadores.</main>;
   }
 
   return (
-    <main className="space-y-6">
-      <header className="space-y-2">
-        <Title title="Mis ventas">{null}</Title>
-        <p className="px-2 text-sm text-muted-foreground md:px-0">Consulta las entradas vendidas y los importes de tus eventos.</p>
+    <main className="min-w-0 space-y-6 py-4">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Mis ventas</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Consulta las ventas y la liquidación de tus eventos.</p>
+        </div>
+        {selected && (
+          <label className="flex w-full min-w-0 flex-col gap-1 text-sm text-muted-foreground sm:w-64">
+            Evento
+            <select value={selected[0]} onChange={event => setSelection(event.target.value)}
+              className="min-h-10 w-full rounded-lg border border-input bg-card px-3 text-foreground focus-visible:outline-2 focus-visible:outline-primary">
+              {groups.map(([key, group]) => <option key={key} value={key}>{group.title} · {group.currency}</option>)}
+            </select>
+          </label>
+        )}
       </header>
 
-      {loading && <p role="status" className="text-sm text-muted-foreground">Cargando ventas...</p>}
-      {error && <p role="alert" className="text-sm text-destructive">No se pudieron cargar tus ventas. Inténtalo nuevamente.</p>}
-      {!loading && !error && !groups.length && (
-        <div className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground">Todavía no hay ventas pagadas con registro de liquidación.</div>
+      {isPending && <p role="status" className="text-sm text-muted-foreground">Cargando ventas...</p>}
+      {isError && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
+          <p role="alert" className="text-sm text-destructive">No se pudieron cargar tus ventas.</p>
+          <Button type="button" variant="outline" onClick={() => void refetch()}>Reintentar</Button>
+        </div>
+      )}
+      {!isPending && !isError && !selected && (
+        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Todavía no hay ventas pagadas con registro de liquidación.</div>
       )}
 
-      {groups.map(group => (
-        <section key={`${group.eventId}-${group.currency}`} className="space-y-5 rounded-2xl border bg-card p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div><h2 className="text-lg font-semibold">{group.title}</h2><p className="text-sm text-muted-foreground">{group.tickets} {group.tickets === 1 ? "entrada vendida" : "entradas vendidas"}</p></div>
+      {selected && (
+        <div role="group" aria-label="Vista de ventas" className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border bg-card p-1">
+          {([{ id: "stats", label: "Estadísticas", icon: BarChart3 }, { id: "settlement", label: "Liquidación", icon: Wallet }] as const)
+            .map(({ id, label, icon: Icon }) => (
+              <Button key={id} type="button" variant={view === id ? "default" : "ghost"}
+                aria-pressed={view === id} onClick={() => setView(id)}
+                className={view === id ? "brand-button" : "text-muted-foreground"}>
+                <Icon aria-hidden="true" />{label}
+              </Button>
+            ))}
+        </div>
+      )}
+
+      {group && view === "stats" && <SalesStatistics key={group.eventId} group={group} eventTicketsSold={eventTicketsSold} />}
+      {group && view === "settlement" && (
+        <section key={`${group.eventId}-${group.currency}`} aria-label={`Liquidación de ${group.title}`} className="space-y-4">
+          <div className="rounded-xl border bg-card p-4 sm:p-5">
+            <h2 className="font-semibold">Resumen de liquidación</h2>
+            <dl className="mt-4 space-y-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt>Total pagado por compradores</dt>
+                <dd className="shrink-0 font-semibold tabular-nums">{money(group.total, group.currency)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>
+                  Comisión de TheNextTicket e IVA
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {money(group.commission, group.currency)} de comisión + {money(group.commissionTax, group.currency)} de IVA
+                  </span>
+                </dt>
+                <dd className="shrink-0 font-semibold tabular-nums">{money(0 - (group.commission + group.commissionTax), group.currency)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>
+                  Costo de PayPhone
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {group.pending === 0 ? "Costos conciliados" : group.pending === 1 ? "1 compra con costo estimado" : `${group.pending} compras con costo estimado`}
+                  </span>
+                </dt>
+                <dd className="shrink-0 font-semibold tabular-nums">{money(0 - group.processing, group.currency)}</dd>
+              </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-t pt-3">
+                <dt className="font-semibold">{group.pending > 0 ? "Liquidación estimada para el organizador" : "Liquidación calculada para el organizador"}</dt>
+                <dd className="text-xl font-bold tabular-nums text-primary">{money(group.amount, group.currency)}</dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-sm tabular-nums text-muted-foreground">
+              {money(group.total, group.currency)} − {money(group.commission + group.commissionTax, group.currency)} − {money(group.processing, group.currency)} = {money(group.amount, group.currency)}
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">El cálculo excluye transferencias y devoluciones. Consulta el estado del pago en la revisión de la liquidación.</p>
           </div>
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="rounded-xl bg-muted/60 p-4"><dt className="text-sm text-muted-foreground">Total pagado por compradores</dt><dd className="mt-1 text-xl font-semibold">{money(group.total, group.currency)}</dd></div>
-            <div className="rounded-xl bg-muted/60 p-4"><dt className="text-sm text-muted-foreground">Comisión e IVA de comisión</dt><dd className="mt-1 text-xl font-semibold">{money(group.commission + group.commissionTax, group.currency)}</dd></div>
-            <div className="rounded-xl bg-muted/60 p-4"><dt className="text-sm text-muted-foreground">Liquidación calculada</dt><dd className="mt-1 text-xl font-semibold">{money(group.amount, group.currency)}</dd></div>
-          </dl>
-          <div className="space-y-3 rounded-xl border p-4">
-            <h3 className="font-semibold">Revisión de la liquidación</h3>
+          <div className="space-y-3 rounded-xl border bg-card p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-semibold">Revisión de la liquidación</h2>
+              <Badge variant="outline">{availabilityLabel[group.sales[0].availability.status]}</Badge>
+            </div>
             <p className="text-sm text-muted-foreground">{group.sales[0].availability.status === "unconfigured" ? "Fecha de revisión pendiente de configurar por el administrador o falta la fecha de finalización del evento." : `${group.sales[0].availability.status === "available" ? "Disponible para revisión desde" : "Pendiente de revisión hasta"} ${new Date(group.sales[0].availability.availableAt!).toLocaleString("es-EC")}.`} La disponibilidad no indica que se haya realizado una transferencia.</p>
             <OrganizerSettlementStatus eventId={group.eventId} currency={group.currency} />
           </div>
-          <div className="space-y-3 rounded-xl border p-4">
-            <h3 className="font-semibold">Obligación con promotores</h3>
+          <div className="space-y-3 rounded-xl border bg-card p-4">
+            <h2 className="font-semibold">Obligación con promotores</h2>
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <div><dt className="text-muted-foreground">Comisión ajustada</dt><dd className="font-semibold">{money(group.sales[0].promoters.commissionCents, group.currency)}</dd></div>
               <div><dt className="text-muted-foreground">Pagos registrados</dt><dd className="font-semibold">{money(group.sales[0].promoters.paidCents, group.currency)}</dd></div>
@@ -112,13 +231,11 @@ export default function SalesPage() {
             {group.sales[0].promoters.overpaidCents > 0 && <p className="text-sm text-destructive">Exceso pagado pendiente de resolver: {money(group.sales[0].promoters.overpaidCents, group.currency)}</p>}
             <p className="text-sm text-muted-foreground">El organizador paga directamente a los promotores. Estos importes no se descuentan de la liquidación calculada.</p>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Costo de PayPhone considerado: {money(group.processing, group.currency)}.
-            {group.pending > 0 ? ` ${group.pending} compra(s) usan un costo estimado.` : " Los costos de estas ventas están conciliados."}
-            {" "}El importe no descuenta transferencias ni devoluciones.
-          </p>
-          <details className="border-t pt-4">
-            <summary className="cursor-pointer text-sm font-medium">Ver detalle de compras</summary>
+          <details className="group rounded-xl border bg-card p-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-sm font-semibold focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+              Detalle de compras ({group.sales.length})
+              <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
             <div className="mt-3 space-y-2">
               {group.sales.map(sale => (
                 <div key={sale.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
@@ -129,8 +246,8 @@ export default function SalesPage() {
             </div>
           </details>
         </section>
-      ))}
-      {!loading && !error && <p className="text-xs text-muted-foreground">Se muestran compras pagadas con registro de liquidación. Las compras anteriores a esta función requieren conciliación.</p>}
+      )}
+      {!isPending && !isError && <p className="text-xs text-muted-foreground">Se muestran compras pagadas con registro de liquidación. Las compras anteriores a esta función requieren conciliación.</p>}
     </main>
   );
 }

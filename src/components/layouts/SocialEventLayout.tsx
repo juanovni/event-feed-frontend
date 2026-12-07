@@ -9,7 +9,7 @@ export default function FeedLayout({ children }: { children: React.ReactNode }) 
   const pathname = usePathname();
   const isHome = pathname === "/";
   const isPublic = publicPaths.has(pathname);
-  const isFullWidth = isHome || pathname === "/nearby" || pathname === "/explorar";
+  const isFullWidth = isHome || pathname === "/nearby" || pathname === "/explorar" || pathname === "/sales";
 
   return (
     <main className="social-theme min-h-screen bg-black text-white pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
