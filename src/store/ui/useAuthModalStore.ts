@@ -6,6 +6,7 @@ export interface AuthModalPayload {
   event?: Event;
   action?: AuthAction;
   redirectTo?: string;
+  whatsappCheckoutToken?: string;
 }
 
 interface AuthModalState {

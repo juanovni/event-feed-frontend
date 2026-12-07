@@ -7,7 +7,7 @@ import {
   Copy,
   ExternalLink,
 } from 'lucide-react';
-import { FaFacebook, FaTwitter } from "react-icons/fa";
+import { FaFacebook, FaTwitter, FaWhatsapp } from "react-icons/fa";
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -31,6 +31,13 @@ export const ShareEventButton = ({ event }: Props) => {
       console.error('Error al copiar enlace:', err);
       toast.error('Error al copiar el enlace');
     }
+  };
+
+  const handleShareWhatsApp = () => {
+    const message = `¡Únete a ${event.title}!\n${eventUrl}`;
+    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+    setOpenSharePopover(false);
   };
 
   const handleShareFacebook = () => {
@@ -75,6 +82,15 @@ export const ShareEventButton = ({ event }: Props) => {
             <Copy className="h-5 w-5 shrink-0 text-[#e5ff00]" />
             Copiar enlace
           </button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleShareWhatsApp}
+            className="h-auto justify-start gap-3 rounded-none border-0 border-t border-neutral-800 bg-transparent px-4 py-3 text-left text-white shadow-none has-[>svg]:px-4 hover:bg-neutral-900 hover:text-[#e5ff00] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#e5ff00] dark:border-neutral-800 dark:bg-transparent dark:hover:bg-neutral-900"
+          >
+            <FaWhatsapp className="size-5 text-[#e5ff00]" aria-hidden="true" />
+            Compartir en WhatsApp
+          </Button>
           <button
             type="button"
             onClick={handleShareFacebook}

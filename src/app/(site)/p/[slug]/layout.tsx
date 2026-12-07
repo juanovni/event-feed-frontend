@@ -11,7 +11,7 @@ export default function EventsLayout({
 }) {
   return (
     <div className="social-theme min-h-screen w-full bg-black text-white">
-      <header className="flex h-24 items-center px-6 sm:px-10 lg:px-14">
+      <header className="mx-auto flex min-h-[4.5rem] w-full max-w-6xl items-center px-4 py-4 sm:px-6">
         <Link href="/" aria-label="TheNextTicket, inicio" className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5ff00]">
           <Image src="/images/logo/thenextticket-login.png" width={1693} height={227} alt="TheNextTicket, tu plan, tu ticket" priority className="h-auto w-[200px] min-[360px]:w-[230px] sm:w-[290px]" />
         </Link>

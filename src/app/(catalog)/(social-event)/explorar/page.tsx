@@ -165,7 +165,7 @@ export default function ExplorePage() {
         ) : (
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)] 2xl:gap-7">
             {filtered.length ? (
-              <ul className={desktop ? "hidden min-w-0 grid-cols-2 gap-3 lg:grid xl:grid-cols-3" : "grid min-w-0 grid-cols-1 gap-4 lg:hidden"}>
+              <ul className={desktop ? "hidden min-w-0 grid-cols-2 gap-3 lg:grid xl:grid-cols-3" : "grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 lg:hidden"}>
                 {filtered.map(event => (
                   <li key={event.id} className="min-w-0">
                     {desktop ? (

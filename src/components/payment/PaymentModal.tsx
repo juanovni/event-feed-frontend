@@ -18,6 +18,8 @@ import { formatDate } from "@/utils";
 import { Button } from "../ui/button";
 import { eventApi } from "@/api/event.api";
 import { toast } from "sonner";
+import { isAxiosError } from "axios";
+import { clearCheckoutKey, getCheckoutKey, rememberCheckoutAttempt, type CheckoutKey } from "@/utils/payment-checkout-key";
 import { useAuthStore } from "@/store";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,9 +29,10 @@ interface PaymentModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  whatsappCheckoutToken?: string;
 }
 
-export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
+export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken }: PaymentModalProps) {
   const router = useRouter();
   const user = useAuthStore(state => state.user);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -38,13 +41,17 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
   const [promoterChecking, setPromoterChecking] = useState(false);
   const [promoterError, setPromoterError] = useState("");
   const [step, setStep] = useState<"tickets" | "details">("tickets");
+  const [whatsappVerification, setWhatsAppVerification] = useState<{ code: string; url: string }>();
+  const [verificationLoading, setVerificationLoading] = useState(false);
   const phoneEdited = useRef(false);
+  const checkoutKeyRef = useRef<CheckoutKey | null>(null);
   const [billing, setBilling] = useState({
     name: "", email: "", phone: "", documentType: "cedula", documentNumber: "", billingName: "",
   });
   useEffect(() => {
     if (open) {
       phoneEdited.current = false;
+      setWhatsAppVerification(undefined);
       const name = [user?.name, user?.lastName].filter(Boolean).join(" ");
       setBilling({ name, email: user?.email ?? "", phone: user?.phone ?? "", documentType: "cedula", documentNumber: "", billingName: name });
       setStep("tickets");
@@ -134,18 +141,47 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
     return () => { active = false; };
   }, [open, items]);
 
+  const prepareWhatsAppVerification = async () => {
+    setVerificationLoading(true);
+    try {
+      const { data } = await eventApi.post<{ code: string; url: string }>("/payments/whatsapp-verification", {
+        eventId: event.id, whatsappCheckoutToken,
+      });
+      const url = new URL(data.url);
+      if (url.origin !== "https://wa.me") throw new Error("Enlace inválido.");
+      setWhatsAppVerification({ code: data.code, url: url.href });
+    } catch {
+      toast.error("No se pudo generar el enlace de verificación.");
+    } finally {
+      setVerificationLoading(false);
+    }
+  };
+
   const handlePayment = async () => {
-    if (!items.length || !quote || !termsAccepted || (promoterCode.trim() && promoter?.code !== promoterCode.trim())) return;
+    if (!user?.id || !items.length || !quote || !termsAccepted || (promoterCode.trim() && promoter?.code !== promoterCode.trim())) return;
     const idPattern = billing.documentType === "cedula" ? /^\d{10}$/ : billing.documentType === "ruc" ? /^\d{13}$/ : /^[a-zA-Z0-9-]{3,30}$/;
     if (!billing.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billing.email.trim()) ||
         billing.phone.trim().length < 5 || !billing.billingName.trim() || !idPattern.test(billing.documentNumber.trim())) {
       toast.error("Completa tus datos y revisa el número de identificación.");
       return;
     }
+    const storageKey = `checkout-key:${user.id}:${event.id}`;
+    let checkoutKey = checkoutKeyRef.current;
+    if (checkoutKey?.storageKey !== storageKey) {
+      try {
+        checkoutKey = getCheckoutKey(user.id, event.id);
+      } catch {
+        checkoutKey = { storageKey, value: crypto.randomUUID() };
+      }
+      checkoutKeyRef.current = checkoutKey;
+    }
     setIsProcessing(true);
+    const eventSocialShareCode = new URLSearchParams(window.location.search).get("share") ?? undefined;
     try {
-      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, ...(promoter ? { promoterCode: promoter.code } : {}) });
+      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, eventSocialShareCode, whatsappCheckoutToken, whatsappVerificationCode: whatsappVerification?.code, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
       if (data.status === "approved" && typeof data.ticketId === "string") {
+        checkoutKeyRef.current = null;
+        try { clearCheckoutKey(checkoutKey); } catch { /* Checkout can continue without storage. */ }
         router.push(`/ticket/${encodeURIComponent(data.ticketId)}`);
         return;
       }
@@ -153,9 +189,25 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
       if (url.protocol !== "https:" || !["pay.payphonetodoesposible.com", "payphonetodoesposible.com"].includes(url.hostname)) {
         throw new Error("La dirección de pago no es válida");
       }
+      if (typeof data.attemptId === "string") {
+        try { rememberCheckoutAttempt(data.attemptId, checkoutKey); } catch { /* Checkout can continue without storage. */ }
+      }
       window.location.assign(url.href);
-    } catch {
-      toast.error("No se pudo iniciar el pago. Inténtalo nuevamente.");
+    } catch (error) {
+      const code = isAxiosError(error) ? error.response?.data?.code : undefined;
+      if (code === "CHECKOUT_CLOSED" || code === "CHECKOUT_REJECTED" || code === "INVALID_CHECKOUT_KEY") {
+        checkoutKeyRef.current = null;
+        try { clearCheckoutKey(checkoutKey); } catch { /* Checkout can continue without storage. */ }
+      }
+      const messages: Record<string, string> = {
+        WHATSAPP_VERIFICATION_REQUIRED: "Envía el mensaje desde el chat original y reintenta, o continúa sin aviso por WhatsApp.",
+        CHECKOUT_PREPARING: "Seguimos verificando la solicitud de pago. Reintenta sin cambiar los datos.",
+        CHECKOUT_ALREADY_PENDING: "Ya tienes un intento de pago pendiente para este evento.",
+        CHECKOUT_KEY_CONFLICT: "Ya enviaste este checkout con otros datos. Revisa el intento anterior.",
+        CHECKOUT_CLOSED: "El intento anterior terminó. Vuelve a pulsar el botón para iniciar otro.",
+        CHECKOUT_REJECTED: "PayPhone rechazó la solicitud. Puedes volver a intentarlo.",
+      };
+      toast.error(messages[code] ?? "No se pudo iniciar el pago. Inténtalo nuevamente.");
       setIsProcessing(false);
     }
   };
@@ -267,6 +319,27 @@ export function PaymentModal({ event, open, onOpenChange }: PaymentModalProps) {
                   )}
                 </div>
 
+                {step === "details" && whatsappCheckoutToken && (
+                  <div className="space-y-2">
+                    {whatsappVerification ? (
+                      <>
+                        <p className="text-sm">Envía el mensaje desde el chat original y vuelve para pagar.</p>
+                        <Button asChild variant="outline">
+                          <a href={whatsappVerification.url} target="_blank" rel="noopener noreferrer">
+                            Abrir WhatsApp para verificar
+                          </a>
+                        </Button>
+                        <Button type="button" variant="ghost" onClick={() => setWhatsAppVerification(undefined)}>
+                          Continuar sin aviso por WhatsApp
+                        </Button>
+                      </>
+                    ) : (
+                      <Button type="button" variant="outline" disabled={verificationLoading} onClick={prepareWhatsAppVerification}>
+                        {verificationLoading ? "Preparando verificación…" : "Recibir confirmación por WhatsApp"}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 {step === "details" && (
                   <label className="flex items-start gap-3 text-sm">
                     <input

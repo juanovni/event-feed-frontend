@@ -115,12 +115,12 @@ export const Sidebar = () => {
         aria-label="Abrir menú"
         aria-expanded={isMobileOpen}
         aria-controls="main-sidebar"
-        className="md:hidden fixed top-4 right-4 z-50 bg-black text-white border border-neutral-700 p-2 rounded-lg shadow hover:text-[#e5ff00]"
+        className="hidden md:block lg:hidden fixed top-4 right-4 z-50 bg-black text-white border border-neutral-700 p-2 rounded-lg shadow hover:text-[#e5ff00]"
       >
         <Menu className="size-5" aria-hidden="true" />
       </button>
 
-      <nav aria-label="Accesos rápidos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-neutral-800 bg-neutral-950 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] md:hidden">
+      <nav aria-label="Accesos rápidos" className="fixed inset-x-0 bottom-0 z-30 hidden grid-cols-5 md:grid lg:hidden border-t border-neutral-800 bg-neutral-950 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]">
         {quickLinks.map(({ label, path, href, icon: Icon }) => {
           const active = pathname === path || (path !== "/" && pathname.startsWith(`${path}/`))
             || (path === "/tickets" && pathname.startsWith("/ticket/"));
@@ -145,7 +145,7 @@ export const Sidebar = () => {
       {isMobileOpen && (
         <div
           onClick={() => setIsMobileOpen(false)}
-          className="fixed inset-0 bg-black/40 z-40 md:hidden"
+          className="fixed inset-0 z-40 hidden bg-black/40 md:block lg:hidden"
         />
       )}
 
@@ -153,14 +153,14 @@ export const Sidebar = () => {
       <div
         id="main-sidebar"
         className={`
-      fixed top-0 right-0 md:right-auto md:left-0 flex h-dvh w-64 flex-col overflow-y-auto bg-black text-white border-l border-neutral-800 z-50 md:border-l-0 md:border-r
+      fixed top-0 right-0 hidden h-dvh md:flex lg:right-auto lg:left-0 w-64 flex-col overflow-y-auto bg-black text-white border-l border-neutral-800 z-50 lg:border-l-0 lg:border-r
       transform transition-transform duration-300
       ${isMobileOpen ? "visible translate-x-0" : "invisible translate-x-full"}
-      md:visible md:translate-x-0
+      lg:visible lg:translate-x-0
     `}
       >
 
-        <button type="button" aria-label="Cerrar menú" onClick={() => setIsMobileOpen(false)} className="absolute right-4 top-4 grid size-10 place-items-center rounded-lg border border-neutral-700 focus-visible:outline-2 focus-visible:outline-[var(--brand-accent)] md:hidden">
+        <button type="button" aria-label="Cerrar menú" onClick={() => setIsMobileOpen(false)} className="absolute right-4 top-4 grid size-10 place-items-center rounded-lg border border-neutral-700 focus-visible:outline-2 focus-visible:outline-[var(--brand-accent)] lg:hidden">
           <X className="size-5" aria-hidden="true" />
         </button>
         <div className="flex h-[140px] shrink-0 items-center justify-start px-7 pb-3 pt-5">
