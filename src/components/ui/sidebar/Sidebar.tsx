@@ -20,6 +20,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { Button } from "@/components/ui/button";
 import { SidebarItem } from './SidebarItem';
 import { AvatarProfile } from '@/components/ui/avatar-profile/AvatarProfile';
 import { CreateEventDialog } from '@/components/events/add-event-step/CreateEventDialog';
@@ -109,18 +110,20 @@ export const Sidebar = () => {
     <>
 
       {/* BOTÓN HAMBURGUESA */}
-      <button
+      <Button
+        variant="outline"
+        size="icon-lg"
         onClick={() => setIsMobileOpen(true)}
         type="button"
         aria-label="Abrir menú"
         aria-expanded={isMobileOpen}
         aria-controls="main-sidebar"
-        className="hidden md:block lg:hidden fixed top-4 right-4 z-50 bg-black text-white border border-neutral-700 p-2 rounded-lg shadow hover:text-[#e5ff00]"
+        className="fixed right-4 top-[calc(1rem+env(safe-area-inset-top))] z-40 rounded-lg border-neutral-700 bg-black text-white shadow hover:bg-neutral-900 hover:text-[var(--brand-accent)] lg:hidden"
       >
         <Menu className="size-5" aria-hidden="true" />
-      </button>
+      </Button>
 
-      <nav aria-label="Accesos rápidos" className="fixed inset-x-0 bottom-0 z-30 hidden grid-cols-5 md:grid lg:hidden border-t border-neutral-800 bg-neutral-950 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]">
+      <nav aria-label="Accesos rápidos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 lg:hidden border-t border-neutral-800 bg-neutral-950 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]">
         {quickLinks.map(({ label, path, href, icon: Icon }) => {
           const active = pathname === path || (path !== "/" && pathname.startsWith(`${path}/`))
             || (path === "/tickets" && pathname.startsWith("/ticket/"));
@@ -145,7 +148,7 @@ export const Sidebar = () => {
       {isMobileOpen && (
         <div
           onClick={() => setIsMobileOpen(false)}
-          className="fixed inset-0 z-40 hidden bg-black/40 md:block lg:hidden"
+          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
         />
       )}
 
@@ -153,7 +156,7 @@ export const Sidebar = () => {
       <div
         id="main-sidebar"
         className={`
-      fixed top-0 right-0 hidden h-dvh md:flex lg:right-auto lg:left-0 w-64 flex-col overflow-y-auto bg-black text-white border-l border-neutral-800 z-50 lg:border-l-0 lg:border-r
+      fixed top-0 right-0 flex h-dvh lg:right-auto lg:left-0 w-64 max-w-full flex-col overflow-y-auto brand-scrollbar bg-black text-white border-l border-neutral-800 z-50 lg:border-l-0 lg:border-r
       transform transition-transform duration-300
       ${isMobileOpen ? "visible translate-x-0" : "invisible translate-x-full"}
       lg:visible lg:translate-x-0
