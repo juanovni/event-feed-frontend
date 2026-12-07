@@ -72,7 +72,7 @@ export function CatalogAnalytics() {
         variant="outline"
         size="sm"
         onClick={() => setShowPreferences(true)}
-        className="fixed right-4 bottom-4 z-30 rounded-full border-neutral-700 bg-neutral-950 text-white hover:bg-neutral-900 hover:text-white"
+        className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-4 z-30 rounded-full border-neutral-700 bg-neutral-950 text-white hover:bg-neutral-900 hover:text-white"
       >
         Preferencias de analítica
       </Button>
@@ -80,7 +80,7 @@ export function CatalogAnalytics() {
   }
 
   return (
-    <section aria-labelledby="catalog-analytics-title" className="fixed right-4 bottom-4 left-4 z-30 space-y-3 rounded-2xl border border-neutral-700 bg-neutral-950 p-4 text-white shadow-xl sm:left-auto sm:w-[26rem]">
+    <section aria-labelledby="catalog-analytics-title" className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-4 left-4 z-30 space-y-3 rounded-2xl border border-neutral-700 bg-neutral-950 p-4 text-white shadow-xl sm:left-auto sm:w-[26rem]">
       <h2 id="catalog-analytics-title" className="font-bold">Analítica opcional</h2>
       <p className="text-sm text-neutral-300">
         Si aceptas, usamos Microsoft Clarity para entender cómo se navega por el catálogo mediante mapas de calor y grabaciones de interacción. Puedes cambiar tu elección cuando quieras.
