@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SalesChannelCharts, type ChannelSale } from "./SalesChannelCharts";
+import { SalesAudienceCharts, type SalesAudience } from "./SalesAudienceCharts";
 import { SalesBreakdown, type SaleBreakdown } from "./SalesBreakdown";
 import { SalesGoalProgress } from "./SalesGoalProgress";
 import { OrganizerSettlementStatus } from "./OrganizerSettlementStatus";
@@ -17,6 +18,7 @@ type Sale = SaleBreakdown & ChannelSale & {
   eventId: string;
   eventTitle: string;
   eventDate?: string | null;
+  audience?: SalesAudience;
   currency: string;
   buyerTotalCents: number;
   subtotalCents: number;
@@ -87,6 +89,7 @@ function SalesStatistics({ group, eventTicketsSold }: {
       <SalesGoalProgress sold={eventTicketsSold} goal={capacity} eventDate={eventDate} />
       <SalesChannelCharts sales={group.sales} />
       <SalesBreakdown sales={group.sales} currency={group.currency} />
+      <SalesAudienceCharts audience={group.sales[0].audience} />
     </section>
   );
 }
