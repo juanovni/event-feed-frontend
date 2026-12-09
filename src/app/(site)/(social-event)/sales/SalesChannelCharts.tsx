@@ -21,7 +21,7 @@ const dayKey = new Intl.DateTimeFormat("en-CA", {
 const dayLabel = new Intl.DateTimeFormat("es-EC", { timeZone: "UTC", month: "short", day: "numeric" });
 const fullDayLabel = new Intl.DateTimeFormat("es-EC", { timeZone: "UTC", dateStyle: "medium" });
 const tooltip = {
-  contentStyle: { background: "var(--popover)", borderColor: "var(--border)", borderRadius: 8 },
+  contentStyle: { backgroundColor: "var(--secondary)", borderColor: "var(--border)", borderRadius: 8 },
   labelStyle: { color: "var(--foreground)" },
 };
 
