@@ -15,7 +15,7 @@ export default function SuccessModal({ onClose }: { onClose?: () => void }) {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop">
 
       <div className={`bg-white rounded-xl shadow-xl w-[420px] px-8 py-7 flex flex-col items-center gap-4 transition-all duration-300 ${show ? "scale-100 opacity-100" : "scale-90 opacity-0"}`}>
 

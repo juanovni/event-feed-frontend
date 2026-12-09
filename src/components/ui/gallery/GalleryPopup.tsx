@@ -49,7 +49,7 @@ export const GalleryPopup: React.FC<GalleryPopupProps> = ({ images }) => {
       {/* 🪟 Modal tipo Instagram */}
       <Dialog open={isOpen} onClose={() => setIsOpen(false)} className="relative z-50">
         {/* Fondo oscuro */}
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm" aria-hidden="true" />
+        <div className="fixed inset-0 modal-backdrop" aria-hidden="true" />
 
         {/* Contenedor principal */}
 

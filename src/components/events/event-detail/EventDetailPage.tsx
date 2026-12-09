@@ -371,7 +371,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
       />}
 
-      <main className={`relative overflow-hidden ${showMobilePurchase ? "pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}>
+      <main className={`relative overflow-hidden ${showMobilePurchase ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}>
         <div className="absolute inset-x-0 top-0 h-72" />
 
         <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-3 sm:gap-8 sm:px-6 sm:py-4 lg:px-8">
@@ -721,12 +721,12 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
       </main>
 
       {showMobilePurchase && (
-        <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 items-center gap-3 border-t border-neutral-800 bg-neutral-950 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg md:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-2 border-t border-neutral-800 bg-neutral-950 px-3 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg md:hidden">
           <div className="min-w-0 text-center text-white">
             <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Entradas</p>
             <p className="text-sm font-semibold tabular-nums">{mobilePurchasePrice}</p>
           </div>
-          <Button type="button" size="lg" className="brand-button brand-button-motion h-12 w-full rounded-full px-2 text-xs min-[360px]:text-sm" onClick={handleAttendance}>
+          <Button type="button" size="lg" className="brand-button brand-button-motion h-12 w-full rounded-full px-2 text-sm" onClick={handleAttendance}>
             <CreditCard className="h-4 w-4" aria-hidden="true" />
             Comprar entradas
           </Button>

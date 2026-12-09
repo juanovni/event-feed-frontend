@@ -176,7 +176,7 @@ export function AttendanceShareButton({ eventId, label = "Compartir mi plan" }: 
         <Share2 className="size-4" aria-hidden="true" /> {label}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="social-theme max-h-[94dvh] overflow-y-auto border-0 bg-neutral-950 text-white sm:max-w-[min(64rem,calc(100%-2rem))]">
+        <DialogContent className="social-theme max-h-[94dvh] overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950 text-white shadow-xl sm:max-w-[min(64rem,calc(100%-2rem))]">
           <DialogHeader>
             <DialogTitle>Compartir mi asistencia</DialogTitle>
             <DialogDescription className="text-neutral-400">Elige el formato y personaliza tu mensaje.</DialogDescription>
