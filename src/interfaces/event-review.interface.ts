@@ -17,6 +17,8 @@ export interface EventReview {
   eventDate: string;
   endDate: string | null;
   categoryId: string;
+  smartPayConnectionId?: string | null;
+  smartPayPaused?: boolean;
   publicationStatus: PublicationStatus;
   submittedCommissionValue: number | null;
   platformCommissionType: CommissionMode | null;

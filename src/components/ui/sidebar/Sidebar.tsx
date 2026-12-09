@@ -4,12 +4,14 @@ import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { getLoginHref } from "@/utils/event-login";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSmartPayAccess } from "@/hooks/useSmartPayAccess";
 import { eventApi } from "@/api/event.api";
 import {
   Compass,
   ClipboardCheck,
   CalendarDays,
   House,
+  Landmark,
   LogIn,
   LogOut,
   MapPin,
@@ -34,6 +36,7 @@ export const Sidebar = () => {
   const pathname = usePathname();
   const queryClient = useQueryClient();
   const { user, logout } = useAuthStore();
+  const { data: smartPayAllowed } = useSmartPayAccess();
   const { openDialog, isOpen, closeDialog } = useEventDialogStore();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const { data: canAccessEvents = false } = useQuery({
@@ -77,6 +80,7 @@ export const Sidebar = () => {
     ...(user?.role === "admin" ? [{ label: "Organizadores", path: "/admin/organizers", icon: <UserRoundCog /> }] : []),
     ...(user?.role === "admin" ? [{ label: "Liquidaciones", path: "/admin/settlements", icon: <TicketCheckIcon /> }] : []),
     ...(user?.role === "publisher" ? [{ label: "Mis ventas", path: "/sales", icon: <TicketCheckIcon /> }] : []),
+    ...(smartPayAllowed ? [{ label: "SmartPay", path: "/smartpay", icon: <Landmark /> }] : []),
     ...(user?.role === "publisher" || user?.role === "admin" || promoterAssignments.length ? [{ label: "Promotores", path: "/promoters", icon: <UserPlus /> }] : []),
     ...(canAccessEvents ? [{ label: "Control de acceso", path: "/access", icon: <TicketCheckIcon /> }] : []),
     {

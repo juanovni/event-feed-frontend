@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { toast } from "sonner";
+import { useSmartPayAccess } from "@/hooks/useSmartPayAccess";
+import { EventPaymentRow, type Connection } from "../sales/SmartPayAccounts";
 import { eventApi } from "@/api/event.api";
 import { CreateEventDialog } from "@/components/events/add-event-step/CreateEventDialog";
 import { EventReviewEstimates, EventReviewSummary, type TicketEstimate } from "@/components/events/event-review-summary";
@@ -48,7 +50,14 @@ function ProposedCommission({ event }: { event: EventReview }) {
 
 export default function MyEventsPage() {
   const user = useAuthStore(state => state.user);
+  const { data: smartPayAllowed } = useSmartPayAccess();
   const openCreate = useEventDialogStore(state => state.openDialog);
+  const { data: accounts, isError: accountsError } = useQuery({
+    queryKey: ["smartpay-accounts", user?.id],
+    queryFn: async () => (await eventApi.get<Connection[]>("/smartpay/connections")).data,
+    enabled: !!smartPayAllowed,
+  });
+  const activeAccounts = accounts?.filter(account => account.status === "ACTIVE");
   const [revision, setRevision] = useState<EventReview | null>(null);
   const { data = [], isPending, isError } = useQuery({
     queryKey: ["event-reviews", "mine", user?.id],
@@ -74,13 +83,36 @@ export default function MyEventsPage() {
               <Button type="button" variant="outline" onClick={() => setRevision(event)}>Corregir evento</Button>
             </>
           )}
+          {smartPayAllowed && user?.id && (event.smartPayConnectionId || event.eventTicketTypes.some(ticket => ticket.price > 0)) && (
+            <section className="space-y-2 border-t border-border pt-4">
+              <h2 className="text-sm font-semibold">Métodos de pago</h2>
+              <p className="text-sm text-muted-foreground">
+                PayPhone · {event.smartPayPaused && event.smartPayConnectionId ? "SmartPay desactivado" : activeAccounts?.some(account => account.id === event.smartPayConnectionId) ? "SmartPay disponible" : "SmartPay requiere una cuenta activa vinculada"}
+              </p>
+              {accountsError && <p role="alert" className="text-sm text-destructive">No se pudieron cargar tus cuentas SmartPay.</p>}
+              {(activeAccounts || event.smartPayConnectionId) && (
+                <EventPaymentRow
+                  key={event.smartPayConnectionId ?? "off"}
+                  event={{ ...event, smartPayConnectionId: event.smartPayConnectionId ?? null }}
+                  label="Cuenta para transferencias SmartPay"
+                  accounts={activeAccounts ?? []}
+                  userId={user.id}
+                />
+              )}
+              <Link href="/smartpay" className="text-sm font-semibold text-primary underline underline-offset-4">
+                Configurar SmartPay
+              </Link>
+            </section>
+          )}
           {event.publicationStatus === "awaiting_organizer" && <ProposedCommission event={event} />}
           {event.publicationStatus === "published" && (
             <>
               {event.platformCommissionType && event.platformCommissionValue !== null && (
                 <p className="text-sm">Comisión aprobada · {formatReviewCommission(event.platformCommissionType, event.platformCommissionValue)}</p>
               )}
-              <Link href={`/p/${encodeURIComponent(event.slug)}`} className="text-sm font-semibold text-primary underline underline-offset-4">Ver evento</Link>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link href={`/p/${encodeURIComponent(event.slug)}`} className="text-sm font-semibold text-primary underline underline-offset-4">Ver evento</Link>
+              </div>
             </>
           )}
         </article>
