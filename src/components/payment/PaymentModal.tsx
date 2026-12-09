@@ -1,11 +1,11 @@
 "use client";
 
-import { getTicketPriceWithTax } from "@/utils/ticket-sale-price";
+import { getTicketPriceWithTax, ticketTaxRate } from "@/utils/ticket-sale-price";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, Plus, Minus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clock, Copy, CreditCard, LockKeyhole, Landmark, Plus, Minus, ReceiptText, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +24,36 @@ import { useAuthStore } from "@/store";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+const summaryDate = new Intl.DateTimeFormat("es-EC", {
+  timeZone: "America/Guayaquil",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+const moneyLabel = (cents: number) => "$" + (cents / 100).toFixed(2);
+
+const checkoutSteps = [
+  { title: "Entradas", description: "Elige cantidad y localidad" },
+  { title: "Datos y pago", description: "Contacto y método de pago" },
+  { title: "Confirmación", description: "Datos bancarios o pago" },
+];
+
+interface SmartPayCheckout {
+  method: "SMARTPAY";
+  status: "awaiting_transfer" | "review_required" | "expired" | "approved" | "canceled" | "rejected";
+  attemptId: string;
+  ticketId: string;
+  amountCents: number;
+  currency: string;
+  expiresAt: string | null;
+  bank: string;
+  bankAccount: string;
+  beneficiaryName: string;
+  accountType: string;
+  reference: string | null;
+}
+
 interface PaymentModalProps {
   event: Event;
   open: boolean;
@@ -40,9 +70,15 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   const [promoter, setPromoter] = useState<{ code: string; name: string } | null>(null);
   const [promoterChecking, setPromoterChecking] = useState(false);
   const [promoterError, setPromoterError] = useState("");
-  const [step, setStep] = useState<"tickets" | "details">("tickets");
+  const [step, setStep] = useState<"tickets" | "details" | "payphone">("tickets");
   const [whatsappVerification, setWhatsAppVerification] = useState<{ code: string; url: string }>();
   const [verificationLoading, setVerificationLoading] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<"PAYPHONE" | "SMARTPAY">("PAYPHONE");
+  const [transfer, setTransfer] = useState<SmartPayCheckout | null>(null);
+  const [reference, setReference] = useState("");
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [clock, setClock] = useState(() => Date.now());
+
   const phoneEdited = useRef(false);
   const checkoutKeyRef = useRef<CheckoutKey | null>(null);
   const [billing, setBilling] = useState({
@@ -59,6 +95,20 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
       setPromoterCode(new URLSearchParams(window.location.search).get("ref")?.trim().slice(0, 64) ?? "");
     }
   }, [open, user?.id, user?.name, user?.lastName, user?.email, user?.phone]);
+
+  useEffect(() => {
+    setTransfer(null);
+    setReference("");
+    setPaymentMethod("PAYPHONE");
+    if (!open || !user?.id) return;
+    const controller = new AbortController();
+    eventApi.get<SmartPayCheckout | null>(`/payments/smartpay/event/${encodeURIComponent(event.id)}`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (data && !controller.signal.aborted) setTransfer(previous => previous ?? data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [open, user?.id, event.id]);
 
   useEffect(() => {
     if (!open || !user?.id || user.phone !== undefined) return;
@@ -90,9 +140,10 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
     }, 400);
     return () => { active = false; window.clearTimeout(timer); };
   }, [open, promoterCode, event.id]);
-  const [paymentSuccess] = useState(false);
-  const [quote, setQuote] = useState<{ lines: { name: string; quantity: number; amount: number }[]; subtotal: number; tax: number; total: number; taxRate: number; currency: string } | null>(null);
+  const [confirmedTicketHref, setConfirmedTicketHref] = useState<string | null>(null);
+  const [quote, setQuote] = useState<{ lines: { name: string; quantity: number; amount: number }[]; subtotal: number; tax: number; total: number; taxRate: number; currency: string; smartPayAvailable?: boolean; smartPayReservationMinutes?: number } | null>(null);
   const [quoteError, setQuoteError] = useState(false);
+  const [quoteRevision, setQuoteRevision] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
 
   // Cantidades por cada tipo de ticket
@@ -139,7 +190,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
         .catch(() => { if (active) setQuoteError(true); });
     }
     return () => { active = false; };
-  }, [open, items]);
+  }, [open, items, quoteRevision]);
 
   const prepareWhatsAppVerification = async () => {
     setVerificationLoading(true);
@@ -165,6 +216,11 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
       toast.error("Completa tus datos y revisa el número de identificación.");
       return;
     }
+    if (step === "details" && quote.total > 0 && !activeSmartPay) {
+      setPaymentMethod("PAYPHONE");
+      setStep("payphone");
+      return;
+    }
     const storageKey = `checkout-key:${user.id}:${event.id}`;
     let checkoutKey = checkoutKeyRef.current;
     if (checkoutKey?.storageKey !== storageKey) {
@@ -178,11 +234,15 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
     setIsProcessing(true);
     const eventSocialShareCode = new URLSearchParams(window.location.search).get("share") ?? undefined;
     try {
-      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, billingData: billing, termsAccepted, eventSocialShareCode, whatsappCheckoutToken, whatsappVerificationCode: whatsappVerification?.code, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
+      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, ...(paymentMethod === "SMARTPAY" && quote.smartPayAvailable ? { method: "SMARTPAY" } : {}), billingData: billing, termsAccepted, eventSocialShareCode, whatsappCheckoutToken, whatsappVerificationCode: whatsappVerification?.code, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
+      if (data.method === "SMARTPAY" && data.status !== "approved") {
+        setTransfer(data);
+        return;
+      }
       if (data.status === "approved" && typeof data.ticketId === "string") {
         checkoutKeyRef.current = null;
         try { clearCheckoutKey(checkoutKey); } catch { /* Checkout can continue without storage. */ }
-        router.push(`/ticket/${encodeURIComponent(data.ticketId)}`);
+        setConfirmedTicketHref("/ticket/" + encodeURIComponent(data.ticketId));
         return;
       }
       const url = new URL(data.paymentUrl);
@@ -201,6 +261,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
       }
       const messages: Record<string, string> = {
         WHATSAPP_VERIFICATION_REQUIRED: "Envía el mensaje desde el chat original y reintenta, o continúa sin aviso por WhatsApp.",
+        SMARTPAY_UNAVAILABLE: "La transferencia bancaria ya no está disponible para este evento.",
         CHECKOUT_PREPARING: "Seguimos verificando la solicitud de pago. Reintenta sin cambiar los datos.",
         CHECKOUT_ALREADY_PENDING: "Ya tienes un intento de pago pendiente para este evento.",
         CHECKOUT_KEY_CONFLICT: "Ya enviaste este checkout con otros datos. Revisa el intento anterior.",
@@ -208,186 +269,578 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
         CHECKOUT_REJECTED: "PayPhone rechazó la solicitud. Puedes volver a intentarlo.",
       };
       toast.error(messages[code] ?? "No se pudo iniciar el pago. Inténtalo nuevamente.");
+    } finally {
       setIsProcessing(false);
     }
   };
 
+  const returnToPaymentMethods = () => {
+    if (user?.id) {
+      try { clearCheckoutKey(checkoutKeyRef.current ?? getCheckoutKey(user.id, event.id)); }
+      catch { /* El checkout también funciona sin almacenamiento local. */ }
+    }
+    checkoutKeyRef.current = null;
+    setTransfer(null);
+    setReference("");
+    setPaymentMethod("PAYPHONE");
+    setStep(items.length ? "details" : "tickets");
+    setQuoteRevision(previous => previous + 1);
+    router.refresh();
+  };
+
+  const cancelTransfer = async () => {
+    if (!transfer || transferBusy || transfer.reference) return;
+    setTransferBusy(true);
+    try {
+      await eventApi.post(`/payments/smartpay/${encodeURIComponent(transfer.attemptId)}/cancel`, { notTransferred: true });
+      returnToPaymentMethods();
+    } catch (error) {
+      toast.error(isAxiosError(error) && typeof error.response?.data?.message === "string"
+        ? error.response.data.message : "No pudimos liberar tu reserva. Inténtalo nuevamente.");
+    } finally {
+      setTransferBusy(false);
+    }
+  };
+
+  const updateTransfer = async (report: boolean) => {
+    if (!transfer || transferBusy) return;
+    setTransferBusy(true);
+    try {
+      const { data } = report
+        ? await eventApi.post<SmartPayCheckout>(`/payments/smartpay/${encodeURIComponent(transfer.attemptId)}/reference`, { reference: reference.trim() })
+        : await eventApi.get<SmartPayCheckout | null>(`/payments/smartpay/${encodeURIComponent(transfer.attemptId)}`);
+      if (data?.status === "canceled") returnToPaymentMethods();
+      else if (data) setTransfer(data);
+    } catch (error) {
+      toast.error(isAxiosError(error) && typeof error.response?.data?.message === "string"
+        ? error.response.data.message : "No pudimos actualizar el estado de esta transferencia.");
+    } finally {
+      setTransferBusy(false);
+    }
+  };
+
+  const reservationExpiresAt = transfer?.expiresAt ? new Date(transfer.expiresAt) : null;
+  const reservationDeadline = reservationExpiresAt?.getTime();
+  const remainingSeconds = reservationDeadline === undefined
+    ? 0 : Math.max(0, Math.ceil((reservationDeadline - clock) / 1000));
+  const canTransfer = transfer?.status === "awaiting_transfer" && remainingSeconds > 0;
+  const reservationExpired = transfer?.status === "expired" ||
+    (transfer?.status === "awaiting_transfer" && reservationDeadline !== undefined && remainingSeconds === 0);
+  const transferAmount = transfer ? (transfer.amountCents / 100).toFixed(2) : "";
+
+  useEffect(() => {
+    if (!open || transfer?.status !== "awaiting_transfer" || reservationDeadline === undefined) return;
+    const now = Date.now();
+    setClock(now);
+    if (now >= reservationDeadline) return;
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setClock(current);
+      if (current >= reservationDeadline) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [open, reservationDeadline, transfer?.status]);
+
+  const copyTransferValue = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(label + " copiado.");
+    } catch {
+      toast.error("No se pudo copiar. Puedes seleccionar el valor y copiarlo manualmente.");
+    }
+  };
+
+  const activeSmartPay = paymentMethod === "SMARTPAY" && Boolean(quote?.smartPayAvailable);
+
+  const activeStep = transfer || confirmedTicketHref || step === "payphone" ? 3 : step === "details" ? 2 : 1;
+  const entryCount = items.reduce((total, item) => total + item.quantity, 0);
+  const taxPercent = ((quote?.taxRate ?? ticketTaxRate) * 100).toLocaleString("es-EC");
+  const totalLabel = quote ? "$" + (quote.total / 100).toFixed(2) + " " + quote.currency : null;
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setConfirmedTicketHref(null);
+  }, [event.id, user?.id]);
+
+  useEffect(() => {
+    dialogRef.current?.scrollTo({ top: 0 });
+  }, [activeStep, open]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full max-w-lg md:max-w-4xl lg:max-w-6xl max-h-[90vh] overflow-y-auto">
-        {!paymentSuccess ? (
+      <DialogContent ref={dialogRef} className="social-theme max-h-[90dvh] overflow-y-auto rounded-2xl border-neutral-700 bg-neutral-950 text-white shadow-xl sm:max-w-[min(64rem,calc(100%-2rem))] lg:max-w-[min(70rem,calc(100%-2rem))]">
+        <header className="flex min-w-0 flex-wrap items-center gap-3 border-b pb-4 pr-8">
+          <Image src="/images/logo/thenextticket-icon.png" alt="TheNextTicket" width={866} height={470} className="h-auto w-14 shrink-0 sm:w-16" />
+          {transfer && <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">SmartPay</span>}
+          {step === "payphone" && !confirmedTicketHref && <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">PayPhone</span>}
+          <span className="min-w-0 flex-1 break-words border-l pl-3 text-sm font-medium">{event.title}</span>
+          {step === "payphone" && !confirmedTicketHref && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted px-2.5 py-1 text-xs text-emerald-400">
+              <ShieldCheck aria-hidden="true" className="size-3.5" /> Pago en línea
+            </span>
+          )}
+          {canTransfer && (
+            <span role="timer" aria-label="Tiempo restante de la reserva"
+              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-amber-400/30 bg-muted px-3 py-1.5 font-mono text-xs tabular-nums text-amber-300">
+              <Clock aria-hidden="true" className="size-4" />
+              Reserva: {Math.floor(remainingSeconds / 60)}:{String(remainingSeconds % 60).padStart(2, "0")} min
+            </span>
+          )}
+          {activeStep === 2 && (
+            <Button type="button" aria-label="Volver a las entradas"
+              className="shrink-0 rounded-full border bg-neutral-900 text-white hover:bg-neutral-800"
+              disabled={isProcessing} onClick={() => setStep("tickets")}>
+              <ArrowLeft aria-hidden="true" />
+              <span className="hidden sm:inline">Volver a las entradas</span>
+            </Button>
+          )}
+        </header>
+        <ol aria-label="Pasos de compra" className="grid grid-cols-3 gap-2 sm:gap-3">
+          {checkoutSteps.map(({ title, description }, index) => (
+            <li key={title} aria-current={activeStep === index + 1 ? "step" : undefined}
+              className={"min-w-0 rounded-lg border p-2 sm:p-3 " + (activeStep === index + 1 ? "border-primary bg-primary/10 text-primary" : "bg-card text-muted-foreground")}>
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 sm:gap-x-2">
+                <span aria-hidden="true" className={"flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-xs " + (activeStep === index + 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>
+                  {activeStep > index + 1 ? <Check className="size-3.5 text-primary" /> : index + 1}
+                </span>
+                <div className="min-w-0">
+                  <span className="block min-h-6 py-1 text-xs font-semibold sm:text-sm">Paso {index + 1} - {title}</span>
+                  <span className="block text-[11px] text-muted-foreground sm:text-xs">
+                    {step === "payphone" && index === 0 ? entryCount + (entryCount === 1 ? " entrada seleccionada" : " entradas seleccionadas")
+                      : step === "payphone" && index === 1 ? "PayPhone · Tarjeta"
+                      : step === "payphone" && index === 2 ? "Pagar con PayPhone" : description}
+                  </span>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+        {transfer ? (
+          <>
+            <DialogHeader className="sr-only">
+              <DialogTitle>Transferencia bancaria SmartPay</DialogTitle>
+              <DialogDescription>{event.title}</DialogDescription>
+            </DialogHeader>
+            <div className="grid items-start gap-6 py-4 lg:grid-cols-2">
+              <div className="min-w-0 space-y-4">
+                {canTransfer ? (
+                  <>
+                    <div className="space-y-1">
+                      <h3 className="text-xl font-semibold">Transfiere a esta cuenta</h3>
+                      <p className="text-sm text-muted-foreground">
+                        1. Realiza la transferencia por el monto exacto desde tu app bancaria antes de que termine tu reserva.
+                      </p>
+                    </div>
+                    <section aria-label="Monto de la transferencia" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary bg-muted p-5 sm:p-6">
+                      <div>
+                        <p className="text-sm text-muted-foreground">Monto exacto a transferir</p>
+                        <p className="text-2xl font-bold tabular-nums text-primary sm:text-3xl">${transferAmount} {transfer.currency}</p>
+                      </div>
+                      <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => void copyTransferValue(transferAmount, "Monto")}>
+                        <Copy aria-hidden="true" /> Copiar monto
+                      </Button>
+                    </section>
+                    <section aria-label="Datos bancarios" className="rounded-2xl border bg-muted p-5 sm:p-6">
+                      <dl className="text-sm">
+                        {[
+                          ["Banco", transfer.bank],
+                          ["Titular", transfer.beneficiaryName],
+                          ["Tipo de cuenta", transfer.accountType === "AHORROS" ? "Ahorros" : "Corriente"],
+                        ].map(([label, value]) => (
+                          <div key={label} className="flex justify-between gap-3 border-b py-2.5 first:pt-0">
+                            <dt className="text-muted-foreground">{label}</dt>
+                            <dd className="min-w-0 break-words text-right font-semibold">{value}</dd>
+                          </div>
+                        ))}
+                        <div className="flex flex-wrap items-end justify-between gap-3 pt-4">
+                          <div className="min-w-0 space-y-1">
+                            <dt className="text-muted-foreground">Número de cuenta</dt>
+                            <dd className="break-all font-mono text-base font-semibold">{transfer.bankAccount}</dd>
+                          </div>
+                          <dd>
+                            <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => void copyTransferValue(transfer.bankAccount, "Número de cuenta")}>
+                              <Copy aria-hidden="true" /> Copiar cuenta
+                            </Button>
+                          </dd>
+                        </div>
+                      </dl>
+                    </section>
+                    {reservationExpiresAt && (
+                      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                        <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                        <span>Reserva válida hasta el {reservationExpiresAt.toLocaleDateString("es-EC", { dateStyle: "medium", timeZone: "America/Guayaquil" })} · {reservationExpiresAt.toLocaleTimeString("es-EC", { timeStyle: "short", timeZone: "America/Guayaquil" })} (Ecuador continental)</span>
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <section aria-label="Estado de la reserva" className="space-y-2 rounded-xl border bg-muted p-4 sm:p-5">
+                    <h3 className="text-xl font-semibold">{reservationExpired ? "Reserva vencida" : "Transferencia bancaria"}</h3>
+                    <p className="text-2xl font-bold tabular-nums text-primary">${transferAmount} {transfer.currency}</p>
+                    {reservationExpired && <p role="status" className="text-sm text-muted-foreground">Si ya transferiste, reporta el comprobante o consulta su estado. No vuelvas a transferir.</p>}
+                  </section>
+                )}
+              </div>
+
+              <section aria-labelledby="checkout-transfer-confirmation" className="min-w-0 space-y-4 rounded-2xl border bg-muted p-5 sm:p-6">
+                <div className="space-y-1">
+                  <h3 id="checkout-transfer-confirmation" className="text-xl font-semibold">Confirma tu transferencia</h3>
+                  {!transfer.reference && transfer.status !== "approved" && (
+                    <p className="text-sm text-muted-foreground">2. Registra el número de comprobante después de realizar la transferencia.</p>
+                  )}
+                </div>
+                {transfer.reference && <p className="text-sm">Comprobante: <span className="font-mono">{transfer.reference}</span></p>}
+                {transfer.status === "rejected" && <p role="status" className="text-sm">El organizador rechazó el comprobante. Si ya transferiste, contacta al organizador antes de volver a pagar.</p>}
+                {transfer.status === "review_required" && <p role="status" className="text-sm">Comprobante recibido. Tu pago está pendiente de revisión.</p>}
+                {transfer.status === "approved" ? (
+                  <Button asChild className="brand-button"><Link href={"/ticket/" + encodeURIComponent(transfer.ticketId)}>Ver mis entradas</Link></Button>
+                ) : (
+                  <>
+                    {!transfer.reference && (
+                      <form className="space-y-3" onSubmit={e => { e.preventDefault(); void updateTransfer(true); }}>
+                        <div className="space-y-2">
+                          <Label htmlFor="smartpay-reference">Número de comprobante</Label>
+                          <div className="relative">
+                            <ReceiptText aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input id="smartpay-reference" value={reference} onChange={e => setReference(e.target.value.replace(/[^0-9]/g, ""))}
+                              className="h-11 bg-secondary pl-9 font-mono" placeholder="Ej. 84920145"
+                              inputMode="numeric" maxLength={32} autoComplete="off" aria-describedby="smartpay-reference-help" />
+                          </div>
+                          <p id="smartpay-reference-help" className="mt-4 flex items-center gap-2 rounded-xl border bg-background px-4 py-3 text-xs text-muted-foreground">
+                            <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-emerald-400" />
+                            Usamos el comprobante para validar tu transferencia.
+                          </p>
+                        </div>
+                        <Button type="submit" className="brand-button min-h-11 w-full whitespace-normal rounded-full" disabled={transferBusy || !reference}>
+                          Reportar transferencia - ${transferAmount} {transfer.currency}
+                          <ArrowRight aria-hidden="true" />
+                        </Button>
+                      </form>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="secondary" className="flex-1 rounded-full" disabled={transferBusy} onClick={() => void updateTransfer(false)}>
+                        <RefreshCw aria-hidden="true" /> Actualizar estado
+                      </Button>
+                      {!transfer.reference && (
+                        <Button type="button" variant="secondary" className="flex-1 rounded-full" disabled={transferBusy} onClick={() => void cancelTransfer()}>
+                          Cambiar método de pago
+                        </Button>
+                      )}
+                    </div>
+                    {!transfer.reference && <p className="text-center text-xs text-muted-foreground">Si cambias de método de pago se liberará esta reserva temporal.</p>}
+                  </>
+                )}
+              </section>
+            </div>
+          </>
+        ) : confirmedTicketHref ? (
           <>
             <DialogHeader>
-              <DialogTitle>{step === "tickets" ? "Selecciona tus entradas" : "Datos de compra"}</DialogTitle>
-              <DialogDescription>
-                {step === "tickets" ? "Escoge la cantidad de entradas que deseas comprar" : "Confirma tus datos de contacto y facturación"}
-              </DialogDescription>
+              <DialogTitle>Entradas confirmadas</DialogTitle>
+              <DialogDescription>Tus entradas ya están disponibles en tu cuenta.</DialogDescription>
             </DialogHeader>
+            <Button asChild className="brand-button w-fit">
+              <Link href={confirmedTicketHref}>Ver mis entradas</Link>
+            </Button>
+          </>
+        ) : step === "payphone" ? (
+          <div className="grid items-start gap-6 py-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="min-w-0 space-y-5">
+              <DialogHeader>
+                <DialogTitle className="text-xl">Confirma y paga con PayPhone</DialogTitle>
+                <DialogDescription className="text-sm text-muted-foreground">
+                  Revisa los datos de tu orden y continúa a PayPhone para completar el pago con tarjeta de crédito o débito.
+                </DialogDescription>
+              </DialogHeader>
+              <section aria-labelledby="payphone-instructions" className="space-y-4 rounded-xl border bg-muted p-5 sm:p-6">
+                <h3 id="payphone-instructions" className="font-semibold">¿Cómo funciona el pago?</h3>
+                <ol className="space-y-4">
+                  {[
+                    ["Abre la pasarela oficial de PayPhone", "Ingresa los datos de tu tarjeta en la página segura de PayPhone."],
+                    ["Confirma el pago", "Puedes usar Visa, Mastercard, Diners Club o Discover."],
+                    ["Consulta tus entradas QR", "Estarán disponibles en tu cuenta cuando se confirme el pago."],
+                  ].map(([title, description], index) => (
+                    <li key={title} className="flex items-start gap-3">
+                      <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full border bg-secondary font-mono text-xs text-primary">{index + 1}</span>
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold">{title}</p>
+                        <p className="text-xs text-muted-foreground">{description}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+              <section aria-labelledby="payphone-buyer" className="space-y-2 rounded-xl border bg-muted p-5 sm:p-6">
+                <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+                  <h3 id="payphone-buyer">Comprador y facturación</h3>
+                  <span className="font-mono">{billing.documentType === "cedula" ? "Cédula" : billing.documentType === "ruc" ? "RUC" : "Pasaporte"} {billing.documentNumber}</span>
+                </div>
+                <p className="break-words text-sm">{billing.name} · {billing.email}</p>
+              </section>
+              <Button type="button" variant="secondary" className="rounded-full" disabled={isProcessing} onClick={() => setStep("details")}>
+                <ArrowLeft aria-hidden="true" /> Cambiar método de pago
+              </Button>
+            </div>
 
-            <div className="py-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
-
-              {/* COLUMNA IZQUIERDA: LISTA DE TICKETS */}
-              <div className="space-y-4">
+            <section aria-labelledby="payphone-summary" className="min-w-0 space-y-4 rounded-2xl border border-primary bg-muted p-5 sm:p-6">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 id="payphone-summary" className="text-lg font-semibold">Resumen de orden</h3>
+                  <span className="rounded-full bg-secondary px-2.5 py-1 text-xs text-muted-foreground">{entryCount} {entryCount === 1 ? "entrada" : "entradas"}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">{event.title} · {formatDate(event.eventDate)}</p>
+              </div>
+              {quote ? (
+                <>
+                  <div className="space-y-2 border-y py-4 text-sm">
+                    {quote.lines.map((line, index) => (
+                      <div key={index} className="flex justify-between gap-3">
+                        <span>{line.name} × {line.quantity}</span>
+                        <span className="shrink-0 tabular-nums">{moneyLabel(line.amount)}</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between gap-3 text-muted-foreground">
+                      <span>IVA ({taxPercent} %)</span>
+                      <span className="tabular-nums">{moneyLabel(quote.tax)}</span>
+                    </div>
+                  </div>
+                  <p className="flex flex-wrap items-baseline justify-between gap-2 font-semibold">
+                    <span>Total a pagar</span>
+                    <span className="text-2xl font-bold tabular-nums text-primary sm:text-3xl">{totalLabel}</span>
+                  </p>
+                </>
+              ) : <p role="status" className="text-sm text-muted-foreground">{quoteError ? "No se pudo calcular el resumen." : "Calculando resumen..."}</p>}
+              <Button type="button" className="brand-button min-h-12 w-full whitespace-normal rounded-full"
+                disabled={!quote || isProcessing} onClick={handlePayment}>
+                {isProcessing ? "Preparando pago..." : "Pagar en PayPhone" + (quote ? " · " + moneyLabel(quote.total) : "")}
+                <ArrowRight aria-hidden="true" />
+              </Button>
+              <div className="space-y-1 text-center text-xs text-muted-foreground">
+                <p className="flex items-center justify-center gap-1.5"><LockKeyhole aria-hidden="true" className="size-3.5 text-emerald-400" /> Conexión cifrada</p>
+                <p>Visa · Mastercard · Diners Club · Discover</p>
+              </div>
+            </section>
+          </div>
+        ) : (
+          <>
+            <div className={step === "details" ? "grid items-start gap-6 py-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "grid items-start gap-6 py-4 lg:grid-cols-2"}>
+              <div className="min-w-0 space-y-4">
+                <DialogHeader>
+                  <DialogTitle className="text-xl">{step === "tickets" ? "Selecciona tus entradas" : "Completa tus datos de compra"}</DialogTitle>
+                  <DialogDescription className="text-sm text-muted-foreground">
+                    {step === "tickets"
+                      ? "Escoge cuántas entradas deseas comprar. El precio ya incluye IVA (" + taxPercent + " %)."
+                      : "Enviaremos tus entradas digitales a este correo y emitiremos tu factura con estos datos."}
+                  </DialogDescription>
+                </DialogHeader>
                 {step === "tickets" ? (event.eventTicketTypes ?? []).map((ticket) => (
                   <div
                     key={ticket.id}
-                    className="flex justify-between items-center border p-3 rounded-lg"
+                    className="flex items-center justify-between gap-3 rounded-xl border bg-card p-4"
                   >
                     <div>
                       <p className="font-semibold">{ticket.name}</p>
-                      <p className="text-sm text-muted-foreground">{ticket.price > 0 ? `$${getTicketPriceWithTax(ticket.price).toFixed(2)} · IVA incluido` : "Gratis"}</p>
+                      <p className="text-sm font-medium text-primary">{ticket.price > 0 ? `$${getTicketPriceWithTax(ticket.price).toFixed(2)} · IVA incluido` : "Gratis"}</p>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <Button variant="outline" size="icon" onClick={() => decrement(ticket.id)}>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Button type="button" size="icon" className="border border-neutral-700 bg-secondary text-neutral-200 hover:bg-accent hover:text-white" aria-label={"Disminuir cantidad de " + ticket.name}
+                        disabled={!quantities[ticket.id]} onClick={() => decrement(ticket.id)}>
                         <Minus className="h-4 w-4" />
                       </Button>
 
-                      <span className="w-6 text-center">{quantities[ticket.id]}</span>
+                      <span className="w-6 text-center tabular-nums">{quantities[ticket.id] ?? 0}</span>
 
-                      <Button variant="outline" size="icon" onClick={() => increment(ticket.id)}>
+                      <Button type="button" className="brand-button" size="icon" aria-label={"Aumentar cantidad de " + ticket.name} onClick={() => increment(ticket.id)}>
                         <Plus className="h-4 w-4" />
                       </Button>
                     </div>
                   </div>
                 )) : (
                   <div className="space-y-5">
-                    <div>
-                      <h3 className="font-semibold">Contacto</h3>
-                      <p className="text-sm text-muted-foreground">Las entradas estarán disponibles en tu cuenta.</p>
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2"><Label htmlFor="checkout-name">Nombre completo</Label><Input id="checkout-name" value={billing.name} maxLength={150} onChange={e => setBilling({ ...billing, name: e.target.value })} /></div>
-                      <div className="space-y-2"><Label htmlFor="checkout-email">Correo electrónico</Label><Input id="checkout-email" type="email" value={billing.email} maxLength={254} onChange={e => setBilling({ ...billing, email: e.target.value })} /></div>
-                      <div className="space-y-2"><Label htmlFor="checkout-phone">Teléfono</Label><Input id="checkout-phone" type="tel" autoComplete="tel" value={billing.phone} maxLength={30} onChange={e => { phoneEdited.current = true; setBilling({ ...billing, phone: e.target.value }); }} /></div>
-                    </div>
-                    <div>
-                      <h3 className="font-semibold">Facturación</h3>
-                      <p className="text-sm text-muted-foreground">Guarda los datos de facturación de esta compra.</p>
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <Label htmlFor="checkout-document-type">Tipo de identificación</Label>
-                        <select id="checkout-document-type" value={billing.documentType} onChange={e => setBilling({ ...billing, documentType: e.target.value })} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
-                          <option value="cedula">Cédula</option><option value="ruc">RUC</option><option value="passport">Pasaporte</option>
-                        </select>
+                    <section aria-labelledby="checkout-contact" className="space-y-4 rounded-xl border bg-muted p-4 sm:p-5">
+                      <h3 id="checkout-contact" className="font-semibold">Contacto para tus entradas</h3>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2"><Label htmlFor="checkout-name">Nombre completo</Label><Input id="checkout-name" value={billing.name} maxLength={150} onChange={e => setBilling({ ...billing, name: e.target.value })} /></div>
+                        <div className="space-y-2"><Label htmlFor="checkout-email">Correo electrónico</Label><Input id="checkout-email" type="email" value={billing.email} maxLength={254} onChange={e => setBilling({ ...billing, email: e.target.value })} /></div>
+                        <div className="space-y-2 sm:col-span-2"><Label htmlFor="checkout-phone">Teléfono WhatsApp</Label><Input id="checkout-phone" type="tel" autoComplete="tel" value={billing.phone} maxLength={30} onChange={e => { phoneEdited.current = true; setBilling({ ...billing, phone: e.target.value }); }} /></div>
                       </div>
-                      <div className="space-y-2"><Label htmlFor="checkout-document">Número de identificación</Label><Input id="checkout-document" value={billing.documentNumber} maxLength={30} onChange={e => setBilling({ ...billing, documentNumber: e.target.value })} /></div>
-                      <div className="space-y-2 sm:col-span-2"><Label htmlFor="checkout-billing-name">Nombre o razón social</Label><Input id="checkout-billing-name" value={billing.billingName} maxLength={150} onChange={e => setBilling({ ...billing, billingName: e.target.value })} /></div>
-                    </div>
-                    <div className="space-y-2"><Label htmlFor="checkout-promoter">Código de promotor (opcional)</Label><Input id="checkout-promoter" value={promoterCode} maxLength={64} onChange={e => setPromoterCode(e.target.value)} placeholder="Ingresa el código" autoComplete="off" />{promoterChecking && <p role="status" className="text-sm text-muted-foreground">Validando código...</p>}{promoter && promoter.code === promoterCode.trim() && <p role="status" className="text-sm text-green-700">Promotor: {promoter.name}</p>}{promoterError && <p role="alert" className="text-sm text-destructive">{promoterError}</p>}{promoterCode && <Button type="button" variant="ghost" size="sm" onClick={() => setPromoterCode("")}>Continuar sin promotor</Button>}</div>
-                    <Button type="button" variant="outline" onClick={() => setStep("tickets")}>Volver a las entradas</Button>
+                    </section>
+                    <section aria-labelledby="checkout-billing" className="space-y-4 rounded-xl border bg-muted p-4 sm:p-5">
+                      <h3 id="checkout-billing" className="font-semibold">Datos de facturación</h3>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="checkout-document-type">Tipo de identificación</Label>
+                          <select id="checkout-document-type" value={billing.documentType} onChange={e => setBilling({ ...billing, documentType: e.target.value })} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                            <option value="cedula">Cédula</option><option value="ruc">RUC</option><option value="passport">Pasaporte</option>
+                          </select>
+                        </div>
+                        <div className="space-y-2"><Label htmlFor="checkout-document">Número de identificación</Label><Input id="checkout-document" value={billing.documentNumber} maxLength={30} onChange={e => setBilling({ ...billing, documentNumber: e.target.value })} /></div>
+                        <div className="space-y-2"><Label htmlFor="checkout-billing-name">Nombre o razón social</Label><Input id="checkout-billing-name" value={billing.billingName} maxLength={150} onChange={e => setBilling({ ...billing, billingName: e.target.value })} /></div>
+                        <div className="space-y-2"><Label htmlFor="checkout-promoter">Código de promotor (opcional)</Label><Input id="checkout-promoter" value={promoterCode} maxLength={64} onChange={e => setPromoterCode(e.target.value)} placeholder="Ingresa el código" autoComplete="off" />{promoterChecking && <p role="status" className="text-sm text-muted-foreground">Validando código...</p>}{promoter && promoter.code === promoterCode.trim() && <p role="status" className="text-sm text-green-700">Promotor: {promoter.name}</p>}{promoterError && <p role="alert" className="text-sm text-destructive">{promoterError}</p>}{promoterCode && <Button type="button" variant="ghost" size="sm" onClick={() => setPromoterCode("")}>Continuar sin promotor</Button>}</div>
+                      </div>
+                    </section>
                   </div>
                 )}
               </div>
 
-              {/* COLUMNA DERECHA: RESUMEN + FORMULARIO */}
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-4">
+                {step === "tickets" ? (
+                  <>
+                    <section aria-labelledby="checkout-summary" className="space-y-2 rounded-xl border bg-muted p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 id="checkout-summary" className="font-semibold">Resumen de orden</h3>
+                        <span className="text-xs text-muted-foreground">{entryCount} {entryCount === 1 ? "entrada" : "entradas"}</span>
+                      </div>
+                      <p className="pt-1 text-sm text-neutral-300">{event.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDate(event.eventDate)}
+                      </p>
 
-                {/* RESUMEN */}
-                <div className="rounded-lg bg-muted p-4 space-y-2">
-                  <h4 className="font-semibold text-sm">{event.title}</h4>
-                  <p className="text-xs text-muted-foreground">
-                    {formatDate(event.eventDate)}
-                  </p>
-
-                  {quote ? (
-                    <div className="space-y-2 pt-2 text-sm">
-                      {quote.lines.map((line, index) => (
-                        <div key={index} className="flex justify-between gap-4">
-                          <span>{line.name} × {line.quantity}</span>
-                          <span>${(line.amount / 100).toFixed(2)}</span>
+                      {quote ? (
+                        <div className="space-y-2 pt-2 text-sm">
+                          {quote.lines.map((line, index) => (
+                            <div key={index} className="flex justify-between gap-4">
+                              <span>{line.name} × {line.quantity}</span>
+                              <span>${(line.amount / 100).toFixed(2)}</span>
+                            </div>
+                          ))}
+                          <div className="flex justify-between border-t pt-2 text-muted-foreground">
+                            <span>Subtotal</span>
+                            <span>${(quote.subtotal / 100).toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>IVA ({(quote.taxRate * 100).toLocaleString("es-EC")} %)</span>
+                            <span>${(quote.tax / 100).toFixed(2)}</span>
+                          </div>
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-2 border-t pt-2 font-semibold">
+                            <span>Total a pagar</span>
+                            <span className="text-xl font-bold tabular-nums text-primary sm:text-2xl">${(quote.total / 100).toFixed(2)} {quote.currency}</span>
+                          </div>
                         </div>
-                      ))}
-                      <div className="flex justify-between border-t pt-2">
-                        <span>Subtotal</span>
-                        <span>${(quote.subtotal / 100).toFixed(2)}</span>
+                      ) : (
+                        <p className="text-sm text-muted-foreground" role="status">
+                          {quoteError ? "No se pudo calcular el resumen." : items.length ? "Calculando resumen..." : "Selecciona tus entradas."}
+                        </p>
+                      )}
+                      <p className="flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
+                        <ShieldCheck aria-hidden="true" className="size-4 text-primary" />
+                        Compra protegida por TheNextTicket
+                      </p>
+                    </section>
+                    <Button type="button" className="brand-button h-12 w-full rounded-full" disabled={!quote}
+                      onClick={() => setStep("details")}>
+                      Continuar a datos y pago <ArrowRight aria-hidden="true" />
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <section aria-label="Resumen de orden" className="space-y-2 rounded-xl border bg-muted p-4 sm:p-5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <h3 className="font-semibold">{event.title}</h3>
+                        {totalLabel && <span className="text-lg font-bold tabular-nums text-primary">{totalLabel}</span>}
                       </div>
-                      <div className="flex justify-between">
-                        <span>IVA ({(quote.taxRate * 100).toLocaleString("es-EC")} %)</span>
-                        <span>${(quote.tax / 100).toFixed(2)}</span>
+                      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                        {quote ? (
+                          <p>{quote.lines.map(line => line.name + " × " + line.quantity).join(" · ")} · IVA incluido</p>
+                        ) : (
+                          <p role="status">{quoteError ? "No se pudo calcular el resumen." : "Calculando resumen..."}</p>
+                        )}
+                        <p className="first-letter:uppercase">{summaryDate.format(new Date(event.eventDate))}</p>
                       </div>
-                      <div className="flex justify-between border-t pt-2 font-semibold">
-                        <span>Total a pagar</span>
-                        <span>${(quote.total / 100).toFixed(2)} {quote.currency}</span>
+                    </section>
+                    <section aria-labelledby="checkout-payment" className="space-y-4 rounded-xl border bg-muted p-4 sm:p-5">
+                      <div className="space-y-1">
+                        <h3 id="checkout-payment" className="font-semibold">Elige tu método de pago</h3>
+                        <p className="text-sm text-muted-foreground">Selecciona cómo quieres completar tu compra.</p>
                       </div>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground" role="status">
-                      {quoteError ? "No se pudo calcular el resumen." : items.length ? "Calculando resumen..." : "Selecciona tus entradas."}
-                    </p>
-                  )}
-                </div>
-
-                {step === "details" && whatsappCheckoutToken && (
-                  <div className="space-y-2">
-                    {whatsappVerification ? (
-                      <>
-                        <p className="text-sm">Envía el mensaje desde el chat original y vuelve para pagar.</p>
-                        <Button asChild variant="outline">
-                          <a href={whatsappVerification.url} target="_blank" rel="noopener noreferrer">
-                            Abrir WhatsApp para verificar
-                          </a>
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={() => setWhatsAppVerification(undefined)}>
-                          Continuar sin aviso por WhatsApp
-                        </Button>
-                      </>
-                    ) : (
-                      <Button type="button" variant="outline" disabled={verificationLoading} onClick={prepareWhatsAppVerification}>
-                        {verificationLoading ? "Preparando verificación…" : "Recibir confirmación por WhatsApp"}
+                      {quote && quote.total > 0 && (
+                        <fieldset className="space-y-2">
+                          <legend className="sr-only">Método de pago</legend>
+                          {([
+                            { id: "PAYPHONE", label: "PayPhone · Tarjeta", description: "Visa, Mastercard, Diners Club o Discover", icon: CreditCard },
+                            { id: "SMARTPAY", label: "Transferencia bancaria", description: "SmartPay · Banco Guayaquil · Datos en el paso 3", icon: Landmark },
+                          ] as const).filter(({ id }) => id === "PAYPHONE" || quote.smartPayAvailable).map(({ id, label, description, icon: Icon }) => {
+                            const selected = activeSmartPay === (id === "SMARTPAY");
+                            return (
+                              <Button key={id} type="button" variant="outline" aria-pressed={selected}
+                                className={`h-auto min-h-14 w-full justify-start gap-3 whitespace-normal rounded-xl py-2.5 text-left ${selected ? "border-primary bg-muted ring-1 ring-primary" : "border-border"}`}
+                                disabled={isProcessing} onClick={() => setPaymentMethod(id)}>
+                                <Icon aria-hidden="true" className={selected ? "text-primary" : "text-muted-foreground"} />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block leading-tight">{label}</span>
+                                  <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{description}</span>
+                                </span>
+                                {selected && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Check aria-hidden="true" className="size-3.5" /></span>}
+                              </Button>
+                            );
+                          })}
+                        </fieldset>
+                      )}
+                      {whatsappCheckoutToken && (
+                        <div className="space-y-2">
+                          {whatsappVerification ? (
+                            <>
+                              <p className="text-sm">Envía el mensaje desde el chat original y vuelve para pagar.</p>
+                              <Button asChild variant="outline">
+                                <a href={whatsappVerification.url} target="_blank" rel="noopener noreferrer">
+                                  Abrir WhatsApp para verificar
+                                </a>
+                              </Button>
+                              <Button type="button" variant="ghost" onClick={() => setWhatsAppVerification(undefined)}>
+                                Continuar sin aviso por WhatsApp
+                              </Button>
+                            </>
+                          ) : (
+                            <Button type="button" variant="outline" disabled={verificationLoading} onClick={prepareWhatsAppVerification}>
+                              {verificationLoading ? "Preparando verificación…" : "Recibir confirmación por WhatsApp"}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                      <label className="flex items-start gap-3 text-xs text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={termsAccepted}
+                          onChange={event => setTermsAccepted(event.target.checked)}
+                          className="mt-1 h-4 w-4 accent-primary"
+                        />
+                        <span>
+                          Acepto los{" "}
+                          <Link href="/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
+                            Términos y Condiciones
+                          </Link>{" "}y la{" "}
+                          <Link href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
+                            Política de Privacidad
+                          </Link>{" "}(obligatorio).
+                        </span>
+                      </label>
+                      <Button
+                        type="button"
+                        className="brand-button h-12 w-full whitespace-normal rounded-full"
+                        disabled={isProcessing || !quote || !termsAccepted || promoterChecking || (!!promoterCode.trim() && promoter?.code !== promoterCode.trim())}
+                        onClick={handlePayment}
+                      >
+                        {isProcessing ? "Preparando pago..." : quote?.total === 0 ? "Confirmar entradas" : (
+                          <>{activeSmartPay ? "Ver datos bancarios" : "Pagar con PayPhone"}{totalLabel && " - " + totalLabel}</>
+                        )}
+                        <ArrowRight aria-hidden="true" />
                       </Button>
-                    )}
-                  </div>
-                )}
-                {step === "details" && (
-                  <label className="flex items-start gap-3 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={termsAccepted}
-                      onChange={event => setTermsAccepted(event.target.checked)}
-                      className="mt-1 h-4 w-4 accent-foreground"
-                    />
-                    <span>
-                      He leído y acepto los{" "}
-                      <Link href="/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
-                        Términos y Condiciones
-                      </Link>{" "}y la{" "}
-                      <Link href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
-                        Política de Privacidad
-                      </Link>{" "}(obligatorio).
-                    </span>
-                  </label>
-                )}
-                <Button
-                  type="button"
-                  className="w-full h-12 rounded-full bg-foreground text-background hover:bg-foreground/90"
-                  disabled={isProcessing || !quote || (step === "details" && (!termsAccepted || promoterChecking || (!!promoterCode.trim() && promoter?.code !== promoterCode.trim())))}
-                  onClick={step === "tickets" ? () => setStep("details") : handlePayment}
-                >
-                  {isProcessing ? "Preparando pago..." : step === "tickets" ? "Continuar al checkout" : quote?.total === 0 ? "Confirmar entradas" : quote ? `Continuar a PayPhone - $${(quote.total / 100).toFixed(2)}` : "Continuar a PayPhone"}
-                  {step === "tickets" && <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />}
-                </Button>
-                {(!quote || quote.total > 0) && (
-                  <div className="space-y-2 pt-1 text-center text-xs text-muted-foreground">
-                    <div className="flex items-center justify-center gap-2">
-                      <span>Continuarás en</span>
-                      <Image src="/images/payphone-logo.svg" alt="Payphone" width={92} height={16} className="h-4 w-auto" />
-                    </div>
-                    <p>Tarjetas aceptadas: Visa · Mastercard · Diners Club · Discover</p>
-                  </div>
+                      {quote && quote.total > 0 && (
+                        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                          <ShieldCheck aria-hidden="true" className="size-3 shrink-0 text-primary" />
+                          {activeSmartPay
+                            ? quote.smartPayReservationMinutes
+                              ? "Reservaremos tus entradas " + quote.smartPayReservationMinutes + " min para que transfieras."
+                              : "Verás el plazo de la reserva junto con los datos bancarios."
+                            : "Serás redirigido a PayPhone para completar el pago."}
+                        </p>
+                      )}
+                    </section>
+                  </>
                 )}
               </div>
             </div>
           </>
-        ) : (
-          <div className="py-8 text-center space-y-4">
-            <div className="mx-auto w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/20 flex items-center justify-center">
-              <Check className="h-8 w-8 text-green-600 dark:text-green-400" />
-            </div>
-            <h3 className="text-lg font-semibold">Pago exitoso</h3>
-            <p className="text-sm text-muted-foreground">Tus tickets han sido generados</p>
-          </div>
         )}
       </DialogContent>
     </Dialog>

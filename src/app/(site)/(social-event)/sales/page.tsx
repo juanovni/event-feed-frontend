@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BarChart3, ChevronDown, DollarSign, Hourglass, Receipt, Ticket, Wallet } from "lucide-react";
 import { eventApi } from "@/api/event.api";
@@ -12,6 +12,9 @@ import { SalesAudienceCharts, type SalesAudience } from "./SalesAudienceCharts";
 import { SalesBreakdown, type SaleBreakdown } from "./SalesBreakdown";
 import { SalesGoalProgress } from "./SalesGoalProgress";
 import { OrganizerSettlementStatus } from "./OrganizerSettlementStatus";
+import { useSmartPayAccess } from "@/hooks/useSmartPayAccess";
+import { SmartPayReviews } from "./SmartPayReviews";
+import { SmartPayAccounts } from "./SmartPayAccounts";
 
 type Sale = SaleBreakdown & ChannelSale & {
   id: string;
@@ -21,6 +24,8 @@ type Sale = SaleBreakdown & ChannelSale & {
   audience?: SalesAudience;
   currency: string;
   buyerTotalCents: number;
+  paymentMethod?: "PAYPHONE" | "SMARTPAY";
+  directTransferCents?: number;
   subtotalCents: number;
   taxCents: number;
   commissionCents: number;
@@ -96,8 +101,22 @@ function SalesStatistics({ group, eventTicketsSold }: {
 
 export default function SalesPage() {
   const user = useAuthStore(state => state.user);
+  const { data: smartPayAllowed } = useSmartPayAccess();
   const [selection, setSelection] = useState("");
-  const [view, setView] = useState<"stats" | "settlement">("stats");
+  const [smartPayView, setSmartPayView] = useState<"transfers" | "accounts">("transfers");
+  const [selectedView, setView] = useState<"stats" | "settlement" | "smartpay">("stats");
+  const view = selectedView === "smartpay" && !smartPayAllowed ? "stats" : selectedView;
+  const [requestedEventId, setRequestedEventId] = useState<string | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const eventId = params.get("smartpayEvent");
+    if (eventId || params.get("smartpay") === "integrations") {
+      setRequestedEventId(eventId === "setup" ? null : eventId);
+      setView("smartpay");
+      setSmartPayView("accounts");
+    }
+  }, []);
+
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["organizer-sales", user?.id],
     queryFn: async () => (await eventApi.get<Sale[]>("/settlements/mine")).data,
@@ -105,16 +124,21 @@ export default function SalesPage() {
   });
 
   const groups = useMemo(() => {
-    const result = new Map<string, { eventId: string; title: string; currency: string; tickets: number; total: number; commission: number; commissionTax: number; processing: number; amount: number; pending: number; sales: Sale[] }>();
+    const result = new Map<string, { eventId: string; title: string; currency: string; tickets: number; total: number; commission: number; commissionTax: number; processing: number; amount: number; pending: number; direct: number; sales: Sale[] }>();
     for (const sale of data ?? []) {
       const key = JSON.stringify([sale.eventId, sale.currency]);
       let group = result.get(key);
       if (!group) {
-        group = { eventId: sale.eventId, title: sale.eventTitle, currency: sale.currency, tickets: 0, total: 0, commission: 0, commissionTax: 0, processing: 0, amount: 0, pending: 0, sales: [] };
+        group = { eventId: sale.eventId, title: sale.eventTitle, currency: sale.currency, tickets: 0, total: 0, commission: 0, commissionTax: 0, processing: 0, amount: 0, pending: 0, direct: 0, sales: [] };
         result.set(key, group);
       }
       group.tickets += sale.ticketsSold;
       group.total += sale.buyerTotalCents;
+      group.direct += sale.directTransferCents ?? 0;
+      if (sale.paymentMethod === "SMARTPAY") {
+        group.sales.push(sale);
+        continue;
+      }
       group.commission += sale.commissionCents;
       group.commissionTax += sale.commissionTaxCents;
       group.processing += sale.actualProcessingCents ?? sale.estimatedProcessingCents;
@@ -140,7 +164,7 @@ export default function SalesPage() {
           <h1 className="text-3xl font-bold tracking-tight">Mis ventas</h1>
           <p className="mt-1 text-sm text-muted-foreground">Consulta las ventas y la liquidación de tus eventos.</p>
         </div>
-        {selected && (
+        {selected && view !== "smartpay" && (
           <label className="flex w-full min-w-0 flex-col gap-1 text-sm text-muted-foreground sm:w-64">
             Evento
             <select value={selected[0]} onChange={event => setSelection(event.target.value)}
@@ -151,20 +175,20 @@ export default function SalesPage() {
         )}
       </header>
 
-      {isPending && <p role="status" className="text-sm text-muted-foreground">Cargando ventas...</p>}
-      {isError && (
+      {view !== "smartpay" && isPending && <p role="status" className="text-sm text-muted-foreground">Cargando ventas...</p>}
+      {view !== "smartpay" && isError && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
           <p role="alert" className="text-sm text-destructive">No se pudieron cargar tus ventas.</p>
           <Button type="button" variant="outline" onClick={() => void refetch()}>Reintentar</Button>
         </div>
       )}
-      {!isPending && !isError && !selected && (
+      {view !== "smartpay" && !isPending && !isError && !selected && (
         <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Todavía no hay ventas pagadas con registro de liquidación.</div>
       )}
 
-      {selected && (
-        <div role="group" aria-label="Vista de ventas" className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border bg-card p-1">
-          {([{ id: "stats", label: "Estadísticas", icon: BarChart3 }, { id: "settlement", label: "Liquidación", icon: Wallet }] as const)
+      <div role="group" aria-label="Vista de ventas" className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border bg-card p-1">
+          {([{ id: "stats", label: "Estadísticas", icon: BarChart3 }, { id: "settlement", label: "Liquidación", icon: Wallet }, { id: "smartpay", label: "SmartPay", icon: Receipt }] as const)
+            .filter(({ id }) => id !== "smartpay" || smartPayAllowed)
             .map(({ id, label, icon: Icon }) => (
               <Button key={id} type="button" variant={view === id ? "default" : "ghost"}
                 aria-pressed={view === id} onClick={() => setView(id)}
@@ -172,9 +196,21 @@ export default function SalesPage() {
                 <Icon aria-hidden="true" />{label}
               </Button>
             ))}
+      </div>
+
+      {view === "smartpay" && (
+        <div className="space-y-4">
+          <div role="group" aria-label="Configuración y revisión de SmartPay" className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" aria-pressed={smartPayView === "transfers"}
+              className={smartPayView === "transfers" ? "border-primary text-primary" : undefined}
+              onClick={() => setSmartPayView("transfers")}>Transferencias</Button>
+            <Button type="button" variant="outline" aria-pressed={smartPayView === "accounts"}
+              className={smartPayView === "accounts" ? "border-primary text-primary" : undefined}
+              onClick={() => setSmartPayView("accounts")}>Integraciones bancarias</Button>
+          </div>
+          {smartPayView === "transfers" ? <SmartPayReviews key={user.id} userId={user.id} /> : <SmartPayAccounts key={user.id} userId={user.id} requestedEventId={requestedEventId} />}
         </div>
       )}
-
       {group && view === "stats" && <SalesStatistics key={group.eventId} group={group} eventTicketsSold={eventTicketsSold} />}
       {group && view === "settlement" && (
         <section key={`${group.eventId}-${group.currency}`} aria-label={`Liquidación de ${group.title}`} className="space-y-4">
@@ -185,6 +221,12 @@ export default function SalesPage() {
                 <dt>Total pagado por compradores</dt>
                 <dd className="shrink-0 font-semibold tabular-nums">{money(group.total, group.currency)}</dd>
               </div>
+              {group.direct > 0 && (
+                <div className="flex justify-between gap-3">
+                  <dt>Recibido directamente por SmartPay</dt>
+                  <dd className="shrink-0 font-semibold tabular-nums">{money(group.direct, group.currency)}</dd>
+                </div>
+              )}
               <div className="flex justify-between gap-3">
                 <dt>
                   Comisión de TheNextTicket e IVA
@@ -209,9 +251,9 @@ export default function SalesPage() {
               </div>
             </dl>
             <p className="mt-2 text-sm tabular-nums text-muted-foreground">
-              {money(group.total, group.currency)} − {money(group.commission + group.commissionTax, group.currency)} − {money(group.processing, group.currency)} = {money(group.amount, group.currency)}
+              {money(group.total - group.direct, group.currency)} − {money(group.commission + group.commissionTax, group.currency)} − {money(group.processing, group.currency)} = {money(group.amount, group.currency)}
             </p>
-            <p className="mt-2 text-xs text-muted-foreground">El cálculo excluye transferencias y devoluciones. Consulta el estado del pago en la revisión de la liquidación.</p>
+            <p className="mt-2 text-xs text-muted-foreground">La liquidación corresponde al importe a desembolsar. Las transferencias SmartPay ya llegaron a tu cuenta.</p>
           </div>
           <div className="space-y-3 rounded-xl border bg-card p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -240,14 +282,14 @@ export default function SalesPage() {
               {group.sales.map(sale => (
                 <div key={sale.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
                   <div><p>{sale.ticketsSold} {sale.ticketsSold === 1 ? "entrada" : "entradas"}</p><p className="text-muted-foreground">{sale.paidAt ? new Date(sale.paidAt).toLocaleDateString("es-EC") : "Fecha no disponible"}</p></div>
-                  <div className="text-right"><p>{money(sale.buyerTotalCents, sale.currency)}</p><p className="text-muted-foreground">Costo PayPhone {sale.actualProcessingCents === null ? "estimado" : "conciliado"}</p></div>
+                  <div className="text-right"><p>{money(sale.buyerTotalCents, sale.currency)}</p><p className="text-muted-foreground">{sale.paymentMethod === "SMARTPAY" ? "Transferencia directa SmartPay" : `Costo PayPhone ${sale.actualProcessingCents === null ? "estimado" : "conciliado"}`}</p></div>
                 </div>
               ))}
             </div>
           </details>
         </section>
       )}
-      {!isPending && !isError && <p className="text-xs text-muted-foreground">Se muestran compras pagadas con registro de liquidación. Las compras anteriores a esta función requieren conciliación.</p>}
+      {view !== "smartpay" && !isPending && !isError && <p className="text-xs text-muted-foreground">Se muestran compras pagadas con registro de liquidación. Las compras anteriores a esta función requieren conciliación.</p>}
     </main>
   );
 }

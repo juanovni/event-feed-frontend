@@ -2,6 +2,10 @@
 
 import { getTicketPriceWithTax, getTicketSalePrice } from "@/utils/ticket-sale-price";
 
+import Link from "next/link";
+import { accountLabel, type Connection } from "@/app/(site)/(social-event)/sales/SmartPayAccounts";
+import { useSmartPayAccess } from "@/hooks/useSmartPayAccess";
+import { useAuthStore } from "@/store";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { eventApi } from "@/api/event.api";
@@ -57,6 +61,16 @@ const localTime = (date?: string | null) => date
 
 export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventDialogProps) {
   const [step, setStep] = useState(1);
+  const [paymentAccount, setPaymentAccount] = useState(revision?.smartPayConnectionId ?? "");
+  const userId = useAuthStore(state => state.user?.id);
+  const { data: smartPayAllowed } = useSmartPayAccess();
+  const { data: accounts, isPending: accountsPending, isError: accountsError } = useQuery({
+    queryKey: ["smartpay-accounts", userId],
+    queryFn: async () => (await eventApi.get<Connection[]>("/smartpay/connections")).data,
+    enabled: open && step === 3 && !!smartPayAllowed,
+  });
+  const activeAccounts = accounts?.filter(account => account.status === "ACTIVE") ?? [];
+  const selectedAccount = activeAccounts.find(account => account.id === paymentAccount);
   const { mutate, isPending } = useCreateEvent(revision?.id);
   const { data: categories, isLoading } = useCategories();
   const { data: commission } = useQuery({
@@ -100,6 +114,9 @@ export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventD
 
   const onSubmit = (data: EventFormValues) => {
     if (step !== 3) return;
+    const hasPaidTickets = data.tickets.some(ticket => Number(ticket.price) > 0);
+    if (smartPayAllowed && hasPaidTickets && paymentAccount && !selectedAccount &&
+      !window.confirm("SmartPay requiere una cuenta activa. ¿Enviar el evento a revisión solo con PayPhone?")) return;
     const tickets = data.tickets.map(ticket => {
       const price = getTicketSalePrice(ticket.price);
       return price?.matchesTotal ? { ...ticket, price: price.base } : null;
@@ -143,6 +160,7 @@ export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventD
     formData.append("userStatus", eventToSave.userStatus);
     formData.append("categoryId", eventToSave.categoryId);
     formData.append("eventTicketTypes", JSON.stringify(eventToSave.tickets));
+    if (smartPayAllowed) formData.append("smartPayConnectionId", hasPaidTickets ? selectedAccount?.id ?? "" : "");
     if (commission) {
       formData.append("submittedCommissionValue", String(commission.value));
       formData.append("submittedCommissionTaxValue", String(commission.taxValue));
@@ -152,6 +170,7 @@ export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventD
         onOpenChange(false);
         methods.reset();
         setStep(1);
+        setPaymentAccount("");
       },
     });
   };
@@ -228,7 +247,37 @@ export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventD
               ) : step === 2 ? (
                 <EventDetailsStep categories={categories} />
               ) : (
-                <TicketsStep />
+                <>
+                  <TicketsStep />
+                  {smartPayAllowed && methods.watch("tickets").some(ticket => Number(ticket.price) > 0) && (
+                    <fieldset className="mt-5 space-y-2 rounded-xl border p-4">
+                      <legend className="px-1 text-sm font-semibold">Métodos de pago</legend>
+                      <p className="text-sm">PayPhone{selectedAccount ? " y transferencia bancaria SmartPay" : ""}</p>
+                      <label htmlFor="event-smartpay-account" className="block text-sm font-medium">Transferencia bancaria SmartPay</label>
+                      <select
+                        id="event-smartpay-account"
+                        className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
+                        value={paymentAccount}
+                        onChange={event => setPaymentAccount(event.target.value)}
+                        disabled={accountsPending || accountsError}
+                      >
+                        <option value="">Sin transferencia bancaria</option>
+                        {paymentAccount && !selectedAccount && paymentAccount !== "pending" && (
+                          <option value={paymentAccount}>Cuenta vinculada · no disponible</option>
+                        )}
+                        {activeAccounts.map(account => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}
+                        {accounts?.some(account => account.status === "PENDING") && (
+                          <option value="pending">Cuenta pendiente de verificación</option>
+                        )}
+                      </select>
+                      {accountsPending && <p role="status" className="text-sm text-muted-foreground">Cargando cuentas SmartPay…</p>}
+                      {accountsError && <p role="alert" className="text-sm text-destructive">No se pudieron cargar tus cuentas SmartPay.</p>}
+                      <Link href="/smartpay" target="_blank" className="text-sm text-primary underline underline-offset-4">
+                        Configurar cuentas SmartPay (abre otra pestaña)
+                      </Link>
+                    </fieldset>
+                  )}
+                </>
               )}
             </div>
 
@@ -272,7 +321,7 @@ export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventD
                   type="submit"
                   className="w-full h-12 rounded-full bg-foreground text-background hover:bg-foreground/90"
                   size="lg"
-                  disabled={isPending}
+                  disabled={isPending || (!!smartPayAllowed && !!paymentAccount && accountsPending)}
                 >
                   {revision ? "Reenviar a revisión" : "Enviar a revisión"}
                   <Check className="ml-2 h-4 w-4" />

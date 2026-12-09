@@ -90,21 +90,25 @@ export function SalesBreakdown({ sales, currency }: { sales: SaleBreakdown[]; cu
         <ul className="sr-only">
           {promoters.map(({ name, sold }, index) => <li key={index}>{name}: {sold} entradas</li>)}
         </ul>
-        <div aria-hidden="true" className="max-h-96 overflow-y-auto brand-scrollbar">
-          <ResponsiveContainer width="100%" height={Math.max(promoters.length * 45, 54)} minWidth={0}>
-            <BarChart data={promoters} layout="vertical" margin={{ right: 36 }} accessibilityLayer={false}>
-              <XAxis type="number" allowDecimals={false} hide />
-              <YAxis type="category" dataKey="name" width={112} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-                tickFormatter={name => name.length > 17 ? `${name.slice(0, 16)}…` : name} />
-              <Tooltip cursor={{ fill: "var(--muted)" }}
-                contentStyle={{ background: "var(--popover)", borderColor: "var(--border)", borderRadius: 8 }}
-                labelStyle={{ color: "var(--foreground)" }} itemStyle={{ color: accent }} />
-              <Bar name="Entradas" dataKey="sold" fill={accent} radius={[0, 6, 6, 0]} maxBarSize={32} isAnimationActive={false}>
-                <LabelList dataKey="sold" position="right" fill="var(--foreground)" fontSize={12} />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+        {promoters.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Todavía no hay ventas para mostrar.</p>
+        ) : (
+          <div aria-hidden="true" className={promoters.length > 8 ? "max-h-96 overflow-y-auto brand-scrollbar" : undefined}>
+            <ResponsiveContainer width="100%" height={Math.max(promoters.length * 44 + 24, 156)} minWidth={0}>
+              <BarChart data={promoters} layout="vertical" margin={{ top: 12, right: 36, bottom: 12 }} accessibilityLayer={false}>
+                <XAxis type="number" allowDecimals={false} hide />
+                <YAxis type="category" dataKey="name" width={112} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  tickFormatter={name => name.length > 17 ? `${name.slice(0, 16)}…` : name} />
+                <Tooltip cursor={{ fill: "var(--muted)" }}
+                  contentStyle={{ backgroundColor: "var(--secondary)", borderColor: "var(--border)", borderRadius: 8 }}
+                  labelStyle={{ color: "var(--foreground)" }} itemStyle={{ color: accent }} />
+                <Bar name="Entradas" dataKey="sold" fill={accent} radius={[0, 6, 6, 0]} maxBarSize={32} isAnimationActive={false}>
+                  <LabelList dataKey="sold" position="right" fill="var(--foreground)" fontSize={12} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </section>
     </div>
   );

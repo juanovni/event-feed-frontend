@@ -8,7 +8,7 @@ export type SalesAudience = {
 const number = new Intl.NumberFormat("es-EC");
 const percent = new Intl.NumberFormat("es-EC", { style: "percent", maximumFractionDigits: 1 });
 const tooltip = {
-  contentStyle: { background: "var(--popover)", borderColor: "var(--border)", borderRadius: 8 },
+  contentStyle: { backgroundColor: "var(--secondary)", borderColor: "var(--border)", borderRadius: 8 },
   labelStyle: { color: "var(--foreground)" },
 };
 
