@@ -17,7 +17,7 @@ interface PhotoDetailProps {
 export function PhotoDetail({ photo, onClose }: PhotoDetailProps) {
   return (
     <div
-      className="fixed inset-0 bg-black bg-opacity-98 z-[60] flex items-center justify-center p-4"
+      className="fixed inset-0 modal-backdrop z-[60] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
