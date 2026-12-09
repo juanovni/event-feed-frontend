@@ -390,7 +390,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
       <DialogContent className="social-theme flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 rounded-2xl border-neutral-700 bg-neutral-950 text-white shadow-xl sm:max-w-[min(64rem,calc(100%-2rem))] lg:max-w-[min(70rem,calc(100%-2rem))]">
         <div className="shrink-0 space-y-3 border-b px-4 py-3 sm:px-6 sm:py-4">
           <header className="flex min-w-0 flex-wrap items-center gap-3 pr-8">
-            <Image src="/images/logo/thenextticket-icon.png" alt="TheNextTicket" width={866} height={470} className="h-auto w-14 shrink-0 sm:w-16" />
+            <Image src="/images/logo/thenextticket-icon.png" alt="TheNextTicket" width={866} height={470} className="h-auto w-11 shrink-0 sm:w-12" />
             {transfer && <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">SmartPay</span>}
             {step === "payphone" && !confirmedTicketHref && <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">PayPhone</span>}
             <span className="hidden min-w-0 flex-1 break-words border-l pl-3 text-sm font-medium sm:block">{event.title}</span>
