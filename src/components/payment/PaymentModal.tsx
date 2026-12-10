@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, Clock, Copy, CreditCard, LockKeyhole, Landmark, Plus, Minus, ReceiptText, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clock, Copy, CreditCard, Hourglass, LockKeyhole, Landmark, Plus, Minus, ReceiptText, RefreshCw, ShieldCheck, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -35,6 +35,8 @@ const moneyLabel = (cents: number) => "$" + (cents / 100).toFixed(2);
 
 const whatsappConfirmationEnabled = process.env.NEXT_PUBLIC_WHATSAPP_PURCHASE_CONFIRMATION === "true";
 
+const checkoutActionClassName = "brand-button min-h-11 w-full justify-center whitespace-normal rounded-full text-center";
+
 const checkoutSteps = [
   { title: "Entradas", description: "Elige cantidad y localidad" },
   { title: "Datos y pago", description: "Contacto y método de pago" },
@@ -47,14 +49,151 @@ interface SmartPayCheckout {
   attemptId: string;
   ticketId: string;
   amountCents: number;
+  entryCount?: number;
+  creditConfirmed?: boolean;
+  whatsappNoticeSent?: boolean;
   currency: string;
   expiresAt: string | null;
   bank: string;
   bankAccount: string;
   beneficiaryName: string;
+  beneficiaryEmail?: string | null;
   accountType: string;
   reference: string | null;
   orderCode?: string | null;
+}
+
+const transferProgressStyles = {
+  complete: { icon: Check, colors: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" },
+  waiting: { icon: Clock, colors: "border-amber-400/40 bg-amber-400/10 text-amber-300" },
+  rejected: { icon: X, colors: "border-red-400/40 bg-red-400/10 text-red-300" },
+  stopped: { icon: LockKeyhole, colors: "border-border bg-background text-muted-foreground" },
+};
+
+function TransferProgressStep({ title, label, state, children }: {
+  title: string;
+  label: string;
+  state: keyof typeof transferProgressStyles;
+  children: string;
+}) {
+  const { icon: Icon, colors } = transferProgressStyles[state];
+  return (
+    <li className="flex items-start gap-3">
+      <span className={`mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full border ${colors}`}>
+        <Icon aria-hidden="true" className="size-4" />
+      </span>
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h4 className="text-sm font-semibold">{title}</h4>
+          <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${colors}`}>{label}</span>
+        </div>
+        <p className="text-sm text-muted-foreground">{children}</p>
+      </div>
+    </li>
+  );
+}
+
+function SmartPayTransferProgress({ transfer, reservationActive, copyReference }: {
+  transfer: SmartPayCheckout;
+  reservationActive: boolean;
+  copyReference: (reference: string) => void;
+}) {
+  const approved = transfer.status === "approved";
+  const rejected = transfer.status === "rejected";
+  const validated = approved || Boolean(transfer.creditConfirmed);
+  const status = approved ? {
+    title: "Tu pago fue aprobado", label: "Pago validado", icon: Check, tone: "complete",
+    description: "Tus entradas ya están disponibles en tu cuenta.",
+  } as const : rejected ? {
+    title: "Tu comprobante fue rechazado", label: "Rechazado", icon: X, tone: "rejected",
+    description: "Si ya transferiste, contacta al organizador antes de volver a pagar.",
+  } as const : validated ? {
+    title: "Tu abono fue confirmado", label: "Entradas pendientes", icon: Hourglass, tone: "waiting",
+    description: reservationActive
+      ? "Tu pago ya está validado. Tus entradas aún están pendientes de habilitación."
+      : "Tu pago ya está validado. Como la reserva venció, la habilitación de tus entradas depende de que aún haya cupo.",
+  } as const : {
+    title: "Tu comprobante está en revisión", label: "Pendiente de validación", icon: Hourglass, tone: "waiting",
+    description: reservationActive
+      ? "Registramos tu comprobante. Tus entradas estarán disponibles en tu cuenta cuando se apruebe el pago."
+      : "La reserva venció. Si se confirma el abono, la habilitación de tus entradas depende de que aún haya cupo.",
+  } as const;
+
+  const StatusIcon = status.icon;
+  const colors = transferProgressStyles[status.tone].colors;
+  return (
+    <div className="space-y-4">
+      <section aria-labelledby="smartpay-progress-status" className="flex items-start gap-4 rounded-2xl border bg-muted p-5 sm:p-6">
+        <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full border ${colors}`}>
+          <StatusIcon aria-hidden="true" className="size-5" />
+        </span>
+        <div role="status" className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h3 id="smartpay-progress-status" className="text-lg font-semibold sm:text-xl">{status.title}</h3>
+            <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${colors}`}>{status.label}</span>
+          </div>
+          <p className="text-sm text-muted-foreground">{status.description}</p>
+        </div>
+      </section>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <section aria-labelledby="smartpay-payment-summary" className="min-w-0 space-y-4 rounded-2xl border bg-muted p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 id="smartpay-payment-summary" className="font-semibold">Transferencia bancaria</h3>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-primary">{moneyLabel(transfer.amountCents)} {transfer.currency}</p>
+            </div>
+            <Landmark aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+          </div>
+          <dl className="space-y-3 border-t pt-4 text-sm">
+            {transfer.reference && (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <dt className="text-muted-foreground">Comprobante</dt>
+                <dd className="flex min-w-0 items-center gap-1">
+                  <span className="break-all font-mono font-semibold">{transfer.reference}</span>
+                  <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0"
+                    aria-label="Copiar número de comprobante" onClick={() => copyReference(transfer.reference!)}>
+                    <Copy aria-hidden="true" />
+                  </Button>
+                </dd>
+              </div>
+            )}
+            {typeof transfer.entryCount === "number" && (
+              <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                <dt className="text-muted-foreground">{approved ? "Entradas habilitadas" : reservationActive ? "Entradas reservadas" : "Entradas solicitadas"}</dt>
+                <dd className="font-semibold">{transfer.entryCount}</dd>
+              </div>
+            )}
+            {!rejected && (
+              <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                <dt className="text-muted-foreground">{approved ? "Disponibles en" : "Entrega al aprobarse"}</dt>
+                <dd className="font-semibold">Tu cuenta</dd>
+              </div>
+            )}
+          </dl>
+          {approved && transfer.whatsappNoticeSent && (
+            <p className="border-t pt-3 text-sm text-muted-foreground">Aviso por WhatsApp enviado.</p>
+          )}
+        </section>
+
+        <section aria-labelledby="smartpay-payment-progress" className="min-w-0 space-y-4 rounded-2xl border bg-muted p-5 sm:p-6">
+          <h3 id="smartpay-payment-progress" className="font-semibold">Progreso de tu pago</h3>
+          <ol className="space-y-4">
+            <TransferProgressStep title={transfer.reference ? "1. Comprobante recibido" : "1. Abono identificado"} label="Completado" state="complete">
+              {transfer.reference ? "Registramos el número que ingresaste." : "Registramos el abono en tu compra."}
+            </TransferProgressStep>
+            <TransferProgressStep title={rejected ? "2. Validación bancaria rechazada" : validated ? "2. Validación bancaria completada" : "2. Validación bancaria en curso"}
+              label={rejected ? "Rechazado" : validated ? "Completado" : "En espera"} state={rejected ? "rejected" : validated ? "complete" : "waiting"}>
+              {validated ? "El abono quedó confirmado." : rejected ? "El organizador rechazó el comprobante." : "Tu comprobante está pendiente de validación."}
+            </TransferProgressStep>
+            <TransferProgressStep title={approved ? "3. Entradas disponibles" : "3. Habilitación de tus entradas"}
+              label={approved ? "Completado" : rejected ? "Detenido" : "En espera"} state={approved ? "complete" : rejected ? "stopped" : "waiting"}>
+              {approved ? "Ya puedes ver tus entradas en tu cuenta." : rejected ? "La compra sigue sin aprobarse." : "Podrás ver tus entradas en tu cuenta cuando estén habilitadas."}
+            </TransferProgressStep>
+          </ol>
+        </section>
+      </div>
+    </div>
+  );
 }
 
 interface PaymentModalProps {
@@ -327,12 +466,14 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   const remainingSeconds = reservationDeadline === undefined
     ? 0 : Math.max(0, Math.ceil((reservationDeadline - clock) / 1000));
   const canTransfer = transfer?.status === "awaiting_transfer" && remainingSeconds > 0;
+  const transferUnderReview = transfer?.status === "review_required";
+  const showTransferProgress = Boolean(transfer?.reference || transfer?.creditConfirmed || transfer?.status === "approved");
   const reservationExpired = transfer?.status === "expired" ||
     (transfer?.status === "awaiting_transfer" && reservationDeadline !== undefined && remainingSeconds === 0);
   const transferAmount = transfer ? (transfer.amountCents / 100).toFixed(2) : "";
 
   useEffect(() => {
-    if (!open || transfer?.status !== "awaiting_transfer" || reservationDeadline === undefined) return;
+    if (!open || !(transfer?.status === "awaiting_transfer" || transferUnderReview) || reservationDeadline === undefined) return;
     const now = Date.now();
     setClock(now);
     if (now >= reservationDeadline) return;
@@ -342,7 +483,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
       if (current >= reservationDeadline) window.clearInterval(timer);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [open, reservationDeadline, transfer?.status]);
+  }, [open, reservationDeadline, transfer?.status, transferUnderReview]);
 
   const copyTransferValue = async (value: string, label: string) => {
     try {
@@ -360,15 +501,22 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   const entryCount = items.reduce((total, item) => total + item.quantity, 0);
   const taxPercent = ((quote?.taxRate ?? ticketTaxRate) * 100).toLocaleString("es-EC");
   const totalLabel = quote ? "$" + (quote.total / 100).toFixed(2) + " " + quote.currency : null;
-  const showCheckoutActionInCard = !transfer && !ticketHref;
+  const showCheckoutActionInCard = !ticketHref && !showTransferProgress;
+  const reportTransferAction = transfer && (
+    <Button type="submit" form="smartpay-report-form" className={checkoutActionClassName}
+      disabled={transferBusy || !reference}>
+      Reportar transferencia - {moneyLabel(transfer.amountCents)} {transfer.currency}
+      <ArrowRight aria-hidden="true" />
+    </Button>
+  );
   const continueAction = (
-    <Button type="button" className="brand-button min-h-11 w-full rounded-full"
+    <Button type="button" className={checkoutActionClassName}
       disabled={!quote || isProcessing} onClick={() => setStep("details")}>
       Continuar a datos y pago <ArrowRight aria-hidden="true" />
     </Button>
   );
   const paymentAction = (
-    <Button type="button" className="brand-button min-h-11 w-full justify-center whitespace-normal rounded-full text-center"
+    <Button type="button" className={checkoutActionClassName}
       disabled={!quote || isProcessing || (step === "details" && (!termsAccepted || promoterChecking || (!!promoterCode.trim() && promoter?.code !== promoterCode.trim())))}
       onClick={handlePayment}>
       {isProcessing ? "Preparando pago..."
@@ -423,7 +571,8 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                     <span className="block text-[11px] text-muted-foreground sm:text-xs">
                       {step === "payphone" && index === 0 ? entryCount + (entryCount === 1 ? " entrada seleccionada" : " entradas seleccionadas")
                         : step === "payphone" && index === 1 ? "PayPhone · Tarjeta"
-                        : step === "payphone" && index === 2 ? "Pagar con PayPhone" : description}
+                        : step === "payphone" && index === 2 ? "Pagar con PayPhone"
+                        : showTransferProgress && index === 2 ? "Estado de tu transferencia" : description}
                     </span>
                   </div>
                 </div>
@@ -438,125 +587,130 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                 <DialogTitle>Transferencia bancaria SmartPay</DialogTitle>
                 <DialogDescription>{event.title}</DialogDescription>
               </DialogHeader>
-              <div className="grid items-start gap-6 lg:grid-cols-2">
-                <div className="min-w-0 space-y-4">
-                  {canTransfer ? (
-                    <>
-                      <div className="space-y-1">
-                        <h3 className="text-xl font-semibold">Transfiere a esta cuenta</h3>
-                        <p className="text-sm text-muted-foreground">
-                          1. Realiza la transferencia por el monto exacto desde tu app bancaria antes de que termine tu reserva.
-                        </p>
-                      </div>
-                      <section aria-label="Monto de la transferencia" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary bg-muted p-5 sm:p-6">
-                        <div>
-                          <p className="text-sm text-muted-foreground">Monto exacto a transferir</p>
-                          <p className="text-2xl font-bold tabular-nums text-primary sm:text-3xl">${transferAmount} {transfer.currency}</p>
-                        </div>
-                        <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => void copyTransferValue(transferAmount, "Monto")}>
-                          <Copy aria-hidden="true" /> Copiar monto
-                        </Button>
-                      </section>
-                      <section aria-label="Datos bancarios" className="rounded-2xl border bg-muted p-5 sm:p-6">
-                        <dl className="text-sm">
-                          {[
-                            ["Banco", transfer.bank],
-                            ["Titular", transfer.beneficiaryName],
-                            ["Tipo de cuenta", transfer.accountType === "AHORROS" ? "Ahorros" : "Corriente"],
-                          ].map(([label, value]) => (
-                            <div key={label} className="flex justify-between gap-3 border-b py-2.5 first:pt-0">
-                              <dt className="text-muted-foreground">{label}</dt>
-                              <dd className="min-w-0 break-words text-right font-semibold">{value}</dd>
-                            </div>
-                          ))}
-                          <div className="flex flex-wrap items-end justify-between gap-3 pt-4">
-                            <div className="min-w-0 space-y-1">
-                              <dt className="text-muted-foreground">Número de cuenta</dt>
-                              <dd className="break-all font-mono text-base font-semibold">{transfer.bankAccount}</dd>
-                            </div>
-                            <dd>
-                              <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => void copyTransferValue(transfer.bankAccount, "Número de cuenta")}>
-                                <Copy aria-hidden="true" /> Copiar cuenta
-                              </Button>
-                            </dd>
+              {showTransferProgress ? (
+                <SmartPayTransferProgress transfer={transfer} reservationActive={transferUnderReview && remainingSeconds > 0}
+                  copyReference={value => void copyTransferValue(value, "Comprobante")} />
+              ) : (
+                <div className="grid items-start gap-6 lg:grid-cols-2">
+                  <div className="min-w-0 space-y-4">
+                    {canTransfer ? (
+                      <>
+                        <section aria-labelledby="smartpay-account-step" className="space-y-3 rounded-2xl border bg-muted p-5 sm:p-6">
+                          <div className="space-y-1">
+                            <h3 id="smartpay-account-step" className="font-semibold">1. Selecciona o agrega la cuenta de destino</h3>
+                            <p className="text-sm text-muted-foreground">Usa estos datos en la app de tu banco.</p>
                           </div>
-                        </dl>
-                      </section>
-                      {transfer.orderCode && (
-                        <section aria-label="Motivo de la transferencia" className="space-y-2 rounded-xl border bg-muted p-4">
-                          <p className="text-sm font-semibold">Escribe este código en el motivo de la transferencia</p>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <code className="break-all">{transfer.orderCode}</code>
-                            <Button type="button" variant="secondary" size="sm" onClick={() => void copyTransferValue(transfer.orderCode!, "Código de pedido")}>
-                              <Copy aria-hidden="true" /> Copiar código
-                            </Button>
-                          </div>
+                          <dl className="text-sm">
+                            {[
+                              ["Banco", transfer.bank],
+                              ["Titular", transfer.beneficiaryName],
+                              ["Tipo de cuenta", transfer.accountType === "AHORROS" ? "Ahorros" : "Corriente"],
+                            ].map(([label, value]) => (
+                              <div key={label} className="flex justify-between gap-3 border-b py-2.5 first:pt-0">
+                                <dt className="text-muted-foreground">{label}</dt>
+                                <dd className="min-w-0 break-words text-right font-semibold">{value}</dd>
+                              </div>
+                            ))}
+                            <div className="flex flex-wrap items-end justify-between gap-3 pt-4">
+                              <div className="min-w-0 space-y-1">
+                                <dt className="text-muted-foreground">Número de cuenta</dt>
+                                <dd className="break-all font-mono text-base font-semibold">{transfer.bankAccount}</dd>
+                              </div>
+                              <dd>
+                                <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => void copyTransferValue(transfer.bankAccount, "Número de cuenta")}>
+                                  <Copy aria-hidden="true" /> Copiar cuenta
+                                </Button>
+                              </dd>
+                            </div>
+                            {transfer.beneficiaryEmail && (
+                              <div className="flex flex-wrap items-end justify-between gap-3 pt-4">
+                                <div className="min-w-0 space-y-1">
+                                  <dt className="text-muted-foreground">Correo del beneficiario</dt>
+                                  <dd className="break-all font-mono font-semibold">{transfer.beneficiaryEmail}</dd>
+                                </div>
+                                <dd>
+                                  <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => void copyTransferValue(transfer.beneficiaryEmail!, "Correo del beneficiario")}>
+                                    <Copy aria-hidden="true" /> Copiar correo
+                                  </Button>
+                                </dd>
+                              </div>
+                            )}
+                          </dl>
                         </section>
-                      )}
-                      {reservationExpiresAt && (
-                        <p className="flex items-start gap-2 text-sm text-muted-foreground">
-                          <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                          <span>Reserva válida hasta el {reservationExpiresAt.toLocaleDateString("es-EC", { dateStyle: "medium", timeZone: "America/Guayaquil" })} · {reservationExpiresAt.toLocaleTimeString("es-EC", { timeStyle: "short", timeZone: "America/Guayaquil" })} (Ecuador continental)</span>
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <section aria-label="Estado de la reserva" className="space-y-2 rounded-xl border bg-muted p-4 sm:p-5">
-                      <h3 className="text-xl font-semibold">{reservationExpired ? "Reserva vencida" : "Transferencia bancaria"}</h3>
-                      <p className="text-2xl font-bold tabular-nums text-primary">${transferAmount} {transfer.currency}</p>
-                      {reservationExpired && <p role="status" className="text-sm text-muted-foreground">Si ya transferiste, reporta el comprobante o consulta su estado. No vuelvas a transferir.</p>}
-                    </section>
-                  )}
-                </div>
-
-                <section aria-labelledby="checkout-transfer-confirmation" className="min-w-0 space-y-4 rounded-2xl border bg-muted p-5 sm:p-6">
-                  <div className="space-y-1">
-                    <h3 id="checkout-transfer-confirmation" className="text-xl font-semibold">Confirma tu transferencia</h3>
-                    {!transfer.reference && transfer.status !== "approved" && (
-                      <p className="text-sm text-muted-foreground">2. Registra el número de comprobante después de realizar la transferencia.</p>
+                        <section aria-labelledby="smartpay-amount-step" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary bg-muted p-5 sm:p-6">
+                          <div>
+                            <h3 id="smartpay-amount-step" className="font-semibold">2. Ingresa el monto exacto</h3>
+                            <p className="text-2xl font-bold tabular-nums text-primary sm:text-3xl">${transferAmount} {transfer.currency}</p>
+                          </div>
+                          <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => void copyTransferValue(transferAmount, "Monto")}>
+                            <Copy aria-hidden="true" /> Copiar monto
+                          </Button>
+                        </section>
+                        {reservationExpiresAt && (
+                          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                            <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                            <span>Reserva válida hasta el {reservationExpiresAt.toLocaleDateString("es-EC", { dateStyle: "medium", timeZone: "America/Guayaquil" })} · {reservationExpiresAt.toLocaleTimeString("es-EC", { timeStyle: "short", timeZone: "America/Guayaquil" })} (Ecuador continental)</span>
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <section aria-label="Estado de la reserva" className="space-y-2 rounded-xl border bg-muted p-4 sm:p-5">
+                        <h3 className="text-xl font-semibold">{reservationExpired ? "Reserva vencida" : "Transferencia bancaria"}</h3>
+                        <p className="text-2xl font-bold tabular-nums text-primary">${transferAmount} {transfer.currency}</p>
+                        {reservationExpired && <p role="status" className="text-sm text-muted-foreground">Si ya transferiste, reporta el comprobante o consulta su estado. No vuelvas a transferir.</p>}
+                      </section>
                     )}
                   </div>
-                  {transfer.reference && <p className="text-sm">Comprobante: <span className="font-mono">{transfer.reference}</span></p>}
-                  {transfer.status === "rejected" && <p role="status" className="text-sm">El organizador rechazó el comprobante. Si ya transferiste, contacta al organizador antes de volver a pagar.</p>}
-                  {transfer.status === "review_required" && <p role="status" className="text-sm">Comprobante recibido. Tu pago está pendiente de revisión.</p>}
-                  {transfer.status === "approved" ? (
-                    <p role="status" className="text-sm text-muted-foreground">Tus entradas ya están disponibles en tu cuenta.</p>
-                  ) : (
-                    <>
-                      {!transfer.reference && (
-                        <form id="smartpay-report-form" className="space-y-3" onSubmit={e => { e.preventDefault(); if (reference && !transferBusy) void updateTransfer(true); }}>
-                          <div className="space-y-2">
-                            <Label htmlFor="smartpay-reference">Número de comprobante</Label>
-                            <div className="relative">
-                              <ReceiptText aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                              <Input id="smartpay-reference" value={reference} onChange={e => setReference(e.target.value.replace(/[^0-9]/g, ""))}
-                                className="h-11 bg-secondary pl-9 font-mono" placeholder="Ej. 84920145"
-                                inputMode="numeric" maxLength={32} autoComplete="off" aria-describedby="smartpay-reference-help" />
-                            </div>
-                            <p id="smartpay-reference-help" className="mt-4 flex items-center gap-2 rounded-xl border bg-background px-4 py-3 text-xs text-muted-foreground">
-                              <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-emerald-400" />
-                              Usamos el comprobante para validar tu transferencia.
-                            </p>
+
+                  <div className="min-w-0 space-y-4">
+                    {canTransfer && transfer.orderCode && (
+                      <section aria-labelledby="smartpay-reason-step" className="space-y-3 rounded-2xl border bg-muted p-5 sm:p-6">
+                        <h3 id="smartpay-reason-step" className="font-semibold">3. Pega el código en el motivo</h3>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <code className="break-all">{transfer.orderCode}</code>
+                          <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => void copyTransferValue(transfer.orderCode!, "Código de pedido")}>
+                            <Copy aria-hidden="true" /> Copiar código
+                          </Button>
+                        </div>
+                        <p className="text-sm text-muted-foreground">Antes de enviar, comprueba que el código quedó completo en el motivo.</p>
+                      </section>
+                    )}
+                    <section aria-labelledby="checkout-transfer-confirmation" className="min-w-0 space-y-4 rounded-2xl border bg-muted p-5 sm:p-6">
+                      <div className="space-y-1">
+                        <h3 id="checkout-transfer-confirmation" className="font-semibold">
+                          {transfer.orderCode ? 4 : 3}. Reporta el número de comprobante
+                        </h3>
+                        <p className="text-sm text-muted-foreground">Después de transferir, ingresa el número que aparece en el comprobante de tu banco.</p>
+                      </div>
+                      <form id="smartpay-report-form" className="space-y-3" onSubmit={e => { e.preventDefault(); if (reference && !transferBusy) void updateTransfer(true); }}>
+                        <div className="space-y-2">
+                          <Label htmlFor="smartpay-reference">Número de comprobante</Label>
+                          <div className="relative">
+                            <ReceiptText aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input id="smartpay-reference" value={reference} onChange={e => setReference(e.target.value.replace(/[^0-9]/g, ""))}
+                              className="h-11 bg-secondary pl-9 font-mono" placeholder="Ej. 84920145"
+                              inputMode="numeric" maxLength={32} autoComplete="off" aria-describedby="smartpay-reference-help" />
                           </div>
-                        </form>
-                      )}
-                      {!transfer.reference && (
-                        <>
-                          <div className="flex flex-wrap gap-2">
-                            <Button type="button" variant="secondary" className="flex-1 rounded-full" disabled={transferBusy} onClick={() => void updateTransfer(false)}>
-                              <RefreshCw aria-hidden="true" /> Actualizar estado
-                            </Button>
-                            <Button type="button" variant="secondary" className="flex-1 rounded-full" disabled={transferBusy} onClick={() => void cancelTransfer()}>
-                              Cambiar método de pago
-                            </Button>
-                          </div>
-                          <p className="text-center text-xs text-muted-foreground">Si cambias de método de pago se liberará esta reserva temporal.</p>
-                        </>
-                      )}
-                    </>
-                  )}
-                </section>
-              </div>
+                          <p id="smartpay-reference-help" className="mt-4 flex items-center gap-2 rounded-xl border bg-background px-4 py-3 text-xs text-muted-foreground">
+                            <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-emerald-400" />
+                            Usamos el comprobante para validar tu transferencia.
+                          </p>
+                        </div>
+                        <div className="hidden lg:block">{reportTransferAction}</div>
+                      </form>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="secondary" className="flex-1 rounded-full" disabled={transferBusy} onClick={() => void updateTransfer(false)}>
+                          <RefreshCw aria-hidden="true" /> Actualizar estado
+                        </Button>
+                        <Button type="button" variant="secondary" className="flex-1 rounded-full" disabled={transferBusy} onClick={() => void cancelTransfer()}>
+                          Cambiar método de pago
+                        </Button>
+                      </div>
+                      <p className="text-center text-xs text-muted-foreground">Si cambias de método de pago se liberará esta reserva temporal.</p>
+                    </section>
+                  </div>
+                </div>
+              )}
             </>
           ) : confirmedTicketHref ? (
             <>
@@ -862,17 +1016,11 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                 Ver mis entradas
               </Link>
             </Button>
-          ) : transfer?.reference ? (
+          ) : transfer && showTransferProgress ? (
             <Button type="button" variant="secondary" className="h-11 w-full rounded-full sm:w-auto" disabled={transferBusy} onClick={() => void updateTransfer(false)}>
               <RefreshCw aria-hidden="true" /> Actualizar estado
             </Button>
-          ) : transfer ? (
-            <Button type="submit" form="smartpay-report-form" className="brand-button min-h-11 w-full whitespace-normal rounded-full sm:w-auto"
-              disabled={transferBusy || !reference}>
-              Reportar transferencia - {moneyLabel(transfer.amountCents)} {transfer.currency}
-              <ArrowRight aria-hidden="true" />
-            </Button>
-          ) : step === "tickets" ? continueAction : paymentAction}
+          ) : transfer ? reportTransferAction : step === "tickets" ? continueAction : paymentAction}
         </footer>
       </DialogContent>
     </Dialog>

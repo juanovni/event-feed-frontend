@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 export type Connection = {
   id: string;
   beneficiaryName: string;
+  beneficiaryEmail?: string | null;
   bankAccount: string;
   accountType: "AHORROS" | "CORRIENTE";
   emailAlias: string;
@@ -110,7 +111,8 @@ export function SmartPayAccounts({ userId, requestedEventId }: { userId: string;
   const [showAccounts, setShowAccounts] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
   const [connectionId, setConnectionId] = useState<string | null>(null);
-  const [account, setAccount] = useState({ beneficiaryName: "", bankAccount: "", accountType: "AHORROS" });
+  const [account, setAccount] = useState({ beneficiaryName: "", beneficiaryEmail: "", bankAccount: "", accountType: "AHORROS" });
+  const [beneficiaryEmail, setBeneficiaryEmail] = useState("");
   const [reference, setReference] = useState("");
   const [confirmed, setConfirmed] = useState(false);
 
@@ -136,10 +138,20 @@ export function SmartPayAccounts({ userId, requestedEventId }: { userId: string;
     mutationFn: async () => (await eventApi.post<Connection>("/smartpay/connections", account)).data,
     onSuccess: (created) => {
       client.setQueryData<Connection[]>(queryKey, previous => [created, ...(previous ?? [])]);
-      setAccount({ beneficiaryName: "", bankAccount: "", accountType: "AHORROS" });
+      setAccount({ beneficiaryName: "", beneficiaryEmail: "", bankAccount: "", accountType: "AHORROS" });
+      setBeneficiaryEmail(created.beneficiaryEmail ?? "");
+      saveBeneficiaryEmail.reset();
       setConnectionId(created.id);
       setStep("gmail");
       void client.invalidateQueries({ queryKey });
+    },
+  });
+  const saveBeneficiaryEmail = useMutation({
+    mutationFn: ({ id, email }: { id: string; email: string }) =>
+      eventApi.patch(`/smartpay/connections/${encodeURIComponent(id)}/beneficiary-email`, { beneficiaryEmail: email }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey });
+      toast.success("Correo del beneficiario actualizado.");
     },
   });
   const activate = useMutation({
@@ -160,6 +172,8 @@ export function SmartPayAccounts({ userId, requestedEventId }: { userId: string;
 
   const openConnection = (item: Connection) => {
     activate.reset();
+    saveBeneficiaryEmail.reset();
+    setBeneficiaryEmail(item.beneficiaryEmail ?? "");
     setReference("");
     setConfirmed(false);
     setConnectionId(item.id);
@@ -273,6 +287,12 @@ export function SmartPayAccounts({ userId, requestedEventId }: { userId: string;
                 <Label htmlFor="smartpay-account">Número completo de cuenta</Label>
                 <Input id="smartpay-account" required inputMode="numeric" minLength={8} maxLength={24} autoComplete="off" value={account.bankAccount} onChange={e => setAccount({ ...account, bankAccount: e.target.value.replace(/\D/g, "") })} />
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="smartpay-new-beneficiary-email">Correo del beneficiario (opcional)</Label>
+                <Input id="smartpay-new-beneficiary-email" type="email" maxLength={254} value={account.beneficiaryEmail}
+                  onChange={e => setAccount({ ...account, beneficiaryEmail: e.target.value })} />
+                <p className="text-xs text-muted-foreground">Se muestra al comprador por si su banco lo solicita.</p>
+              </div>
               {create.isError && <p role="alert" className="text-sm text-destructive sm:col-span-2">{message(create.error, "No se pudo generar el alias de SmartPay.")}</p>}
               <Button type="submit" className="brand-button w-fit" disabled={create.isPending}>{create.isPending ? "Registrando…" : "Registrar y obtener alias"}</Button>
             </form>
@@ -280,6 +300,21 @@ export function SmartPayAccounts({ userId, requestedEventId }: { userId: string;
 
           {connection && (step === "gmail" || step === "test") && (
             <>
+              <form className="space-y-2 rounded-lg border p-3" onSubmit={e => {
+                e.preventDefault();
+                saveBeneficiaryEmail.mutate({ id: connection.id, email: beneficiaryEmail.trim() });
+              }}>
+                <Label htmlFor="smartpay-edit-beneficiary-email">Correo del beneficiario (opcional)</Label>
+                <p className="text-xs text-muted-foreground">Se muestra al comprador por si su banco lo solicita. Déjalo vacío para quitarlo.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Input id="smartpay-edit-beneficiary-email" className="w-full sm:max-w-xs" type="email" maxLength={254}
+                    value={beneficiaryEmail} disabled={saveBeneficiaryEmail.isPending} onChange={e => setBeneficiaryEmail(e.target.value)} />
+                  <Button type="submit" variant="outline" disabled={saveBeneficiaryEmail.isPending || beneficiaryEmail.trim() === (connection.beneficiaryEmail ?? "")}>
+                    Guardar correo
+                  </Button>
+                </div>
+                {saveBeneficiaryEmail.isError && <p role="alert" className="text-sm text-destructive">{message(saveBeneficiaryEmail.error, "No se pudo guardar el correo.")}</p>}
+              </form>
               <div className="space-y-2 rounded-lg border p-3">
                 <p className="text-sm font-semibold">Alias de reenvío</p>
                 <div className="flex flex-wrap items-center gap-2">
