@@ -33,6 +33,8 @@ const summaryDate = new Intl.DateTimeFormat("es-EC", {
 
 const moneyLabel = (cents: number) => "$" + (cents / 100).toFixed(2);
 
+const whatsappConfirmationEnabled = process.env.NEXT_PUBLIC_WHATSAPP_PURCHASE_CONFIRMATION === "true";
+
 const checkoutSteps = [
   { title: "Entradas", description: "Elige cantidad y localidad" },
   { title: "Datos y pago", description: "Contacto y método de pago" },
@@ -234,7 +236,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
     setIsProcessing(true);
     const eventSocialShareCode = new URLSearchParams(window.location.search).get("share") ?? undefined;
     try {
-      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, ...(paymentMethod === "SMARTPAY" && quote.smartPayAvailable ? { method: "SMARTPAY" } : {}), billingData: billing, termsAccepted, eventSocialShareCode, whatsappCheckoutToken, whatsappVerificationCode: whatsappVerification?.code, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
+      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, ...(paymentMethod === "SMARTPAY" && quote.smartPayAvailable ? { method: "SMARTPAY" } : {}), billingData: billing, termsAccepted, eventSocialShareCode, whatsappCheckoutToken, whatsappVerificationCode: whatsappConfirmationEnabled ? whatsappVerification?.code : undefined, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
       if (data.method === "SMARTPAY" && data.status !== "approved") {
         setTransfer(data);
         return;
@@ -365,7 +367,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
     </Button>
   );
   const paymentAction = (
-    <Button type="button" className="brand-button min-h-11 w-full whitespace-normal rounded-full"
+    <Button type="button" className="brand-button min-h-11 w-full justify-center whitespace-normal rounded-full text-center"
       disabled={!quote || isProcessing || (step === "details" && (!termsAccepted || promoterChecking || (!!promoterCode.trim() && promoter?.code !== promoterCode.trim())))}
       onClick={handlePayment}>
       {isProcessing ? "Preparando pago..."
@@ -730,8 +732,8 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                             {quoteError ? "No se pudo calcular el resumen." : items.length ? "Calculando resumen..." : "Selecciona tus entradas."}
                           </p>
                         )}
-                        <p className="flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
-                          <ShieldCheck aria-hidden="true" className="size-4 text-primary" />
+                        <p className="flex items-center gap-2 border-t pt-3 text-left text-xs text-muted-foreground">
+                          <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-primary" />
                           Compra protegida por TheNextTicket
                         </p>
                       </section>
@@ -768,7 +770,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                               const selected = activeSmartPay === (id === "SMARTPAY");
                               return (
                                 <Button key={id} type="button" variant="outline" aria-pressed={selected}
-                                  className={`h-auto min-h-14 w-full justify-start gap-3 whitespace-normal rounded-xl py-2.5 text-left ${selected ? "border-primary bg-muted ring-1 ring-primary" : "border-border"}`}
+                                  className={`h-auto min-h-16 w-full justify-start gap-3 whitespace-normal rounded-xl py-3.5 text-left ${selected ? "border-primary bg-muted ring-1 ring-primary" : "border-border"}`}
                                   disabled={isProcessing} onClick={() => setPaymentMethod(id)}>
                                   <Icon aria-hidden="true" className={selected ? "text-primary" : "text-muted-foreground"} />
                                   <span className="min-w-0 flex-1">
@@ -781,7 +783,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                             })}
                           </fieldset>
                         )}
-                        {whatsappCheckoutToken && (
+                        {whatsappConfirmationEnabled && whatsappCheckoutToken && (
                           <div className="space-y-2">
                             {whatsappVerification ? (
                               <>
@@ -796,9 +798,12 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                                 </Button>
                               </>
                             ) : (
-                              <Button type="button" variant="outline" disabled={verificationLoading} onClick={prepareWhatsAppVerification}>
-                                {verificationLoading ? "Preparando verificación…" : "Recibir confirmación por WhatsApp"}
-                              </Button>
+                              <>
+                                <Button type="button" variant="outline" disabled={verificationLoading} onClick={prepareWhatsAppVerification}>
+                                  {verificationLoading ? "Preparando verificación…" : "Recibir confirmación por WhatsApp"}
+                                </Button>
+                                <p className="text-xs text-muted-foreground">Opcional. Activa solo el aviso de confirmación por WhatsApp. Puedes continuar con tu compra sin activarlo.</p>
+                              </>
                             )}
                           </div>
                         )}
@@ -816,12 +821,12 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                             </Link>{" "}y la{" "}
                             <Link href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
                               Política de Privacidad
-                            </Link>{" "}(obligatorio).
+                            </Link>.
                           </span>
                         </label>
                         <div className="hidden lg:block">{paymentAction}</div>
                         {quote && quote.total > 0 && (
-                          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                          <p className="flex items-center gap-2 text-left text-xs text-muted-foreground">
                             <ShieldCheck aria-hidden="true" className="size-3 shrink-0 text-primary" />
                             {activeSmartPay
                               ? quote.smartPayReservationMinutes
