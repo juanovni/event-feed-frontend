@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, ArrowUpRight, Eye, EyeOff, Headphones, LockKeyhole, Mail, Ticket } from "lucide-react";
+import { GoogleAuthButton } from "@/components/ui/google-auth/GoogleAuthButton";
 import { useAuthStore } from "@/store";
 import { getSafeRedirectPath } from "@/utils";
 
@@ -19,6 +20,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
   const redirectTo = getSafeRedirectPath(searchParams.get("redirect"));
+  const isPurchase = searchParams.get("intent") === "purchase";
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,7 +54,7 @@ export default function LoginPage() {
       <section aria-labelledby="login-heading" className="w-full max-w-[400px]">
         <div className="mb-6 flex items-center gap-2.5 text-xs font-medium text-neutral-400"><Ticket className="size-4 text-[#e5ff00]" aria-hidden="true" /><span>EL PRÓXIMO PLAN EMPIEZA AQUÍ</span></div>
         <h1 id="login-heading" className="text-[38px] font-bold leading-[1.12] sm:text-[42px]">Entra a tu<br /><span className="text-[#e5ff00]">próximo plan.</span></h1>
-        <p className="mb-8 mt-4 text-sm leading-relaxed text-neutral-400">Accede a tus entradas y descubre próximos eventos.</p>
+        <p className="mb-8 mt-4 text-sm leading-relaxed text-neutral-400">{isPurchase ? "Inicia sesión o crea una cuenta para continuar con tu compra." : "Accede a tus entradas y descubre próximos eventos."}</p>
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2"><label htmlFor="login-email" className="block text-sm font-medium">Correo electrónico</label><div className="relative">
             <Mail className="pointer-events-none absolute left-4 top-4 size-4 text-neutral-400" aria-hidden="true" />
@@ -66,7 +68,8 @@ export default function LoginPage() {
           {error && <p role="alert" className="border-l-2 border-[#e5ff00] pl-3 text-sm leading-relaxed text-neutral-300">{error}</p>}
           <button type="submit" disabled={loading || !email.trim() || !password} className="flex h-[50px] w-full items-center justify-between rounded-md brand-button px-5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5ff00] disabled:cursor-not-allowed disabled:opacity-50">{loading ? "Ingresando..." : "Iniciar sesión"}<ArrowRight className="size-4" aria-hidden="true" /></button>
         </form>
-        <div className="mt-6 text-center text-sm text-neutral-400">¿Aún no tienes cuenta?{" "}<Link href={`/auth/register?redirect=${encodeURIComponent(redirectTo)}`} className="inline-flex items-center gap-1 font-semibold text-white hover:underline focus-visible:outline-2 focus-visible:outline-[#e5ff00]">Regístrate <ArrowUpRight className="size-3.5" aria-hidden="true" /></Link></div>
+        <div className="mt-5"><GoogleAuthButton mode="signin" redirectTo={redirectTo} disabled={loading} /></div>
+        <div className="mt-6 text-center text-sm text-neutral-400">¿Aún no tienes cuenta?{" "}<Link href={`/auth/register?redirect=${encodeURIComponent(redirectTo)}${isPurchase ? "&intent=purchase" : ""}`} className="inline-flex items-center gap-1 font-semibold text-white hover:underline focus-visible:outline-2 focus-visible:outline-[#e5ff00]">Regístrate <ArrowUpRight className="size-3.5" aria-hidden="true" /></Link></div>
       </section>
     </main>
     <footer className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4 text-[11px] text-neutral-400 sm:px-10 lg:px-14"><span>© {new Date().getUTCFullYear()} THENEXTTICKET</span><span className="flex items-center gap-1.5"><LockKeyhole className="size-3" aria-hidden="true" /> Tus datos, siempre contigo.</span></footer>

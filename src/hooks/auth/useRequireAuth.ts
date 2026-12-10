@@ -12,9 +12,9 @@ export const useRequireAuth = () => {
       return;
     }
 
-    const { event, action, redirectTo, whatsappCheckoutToken } = payload ?? {};
+    const { event, action, redirectTo, whatsappCheckoutToken, isPurchase } = payload ?? {};
     if (event?.slug && (action === "JOIN" || action === "INTEREST")) {
-      router.push(getEventLoginHref({ id: event.id, slug: event.slug }, action, redirectTo, whatsappCheckoutToken));
+      router.push(getEventLoginHref({ id: event.id, slug: event.slug }, action, redirectTo, whatsappCheckoutToken, isPurchase));
       return;
     }
 
