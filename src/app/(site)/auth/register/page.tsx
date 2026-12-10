@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowRight, ArrowUpRight, CheckCircle2, Circle, Eye, EyeOff, Headphones, LockKeyhole, Mail, Ticket } from "lucide-react";
+import { GoogleAuthButton } from "@/components/ui/google-auth/GoogleAuthButton";
 import { useAuthStore } from "@/store";
 import { useCategories } from "@/hooks";
 import { VerificationModal } from "@/components";
@@ -22,6 +23,7 @@ export default function RegisterStepper() {
   const { register, preRegister } = useAuthStore();
   const { data: categories } = useCategories();
   const redirectTo = getSafeRedirectPath(searchParams.get("redirect"));
+  const isPurchase = searchParams.get("intent") === "purchase";
   const [step, setStep] = useState(0);
   const [showVerification, setShowVerification] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -83,12 +85,13 @@ export default function RegisterStepper() {
         <AnimatePresence mode="wait">
           <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.2 }} className="space-y-6">
             {step === 0 && <>
-              <div><h1 className="text-[38px] font-bold leading-[1.12] sm:text-[42px]">Tu próximo plan<br /><span className="text-[#e5ff00]">te está esperando.</span></h1><p className="mt-4 text-sm leading-relaxed text-neutral-400">Crea tu cuenta y encuentra tu próxima experiencia.</p></div>
+              <div><h1 className="text-[38px] font-bold leading-[1.12] sm:text-[42px]">Tu próximo plan<br /><span className="text-[#e5ff00]">te está esperando.</span></h1><p className="mt-4 text-sm leading-relaxed text-neutral-400">{isPurchase ? "Por favor, ingresa tu correo electrónico para comenzar el proceso de compra:" : "Crea tu cuenta y encuentra tu próxima experiencia."}</p></div>
               <div className="space-y-2"><label htmlFor="register-email" className="block text-sm font-medium">Correo electrónico</label><div className="relative"><Mail className="pointer-events-none absolute left-4 top-4 size-4 text-neutral-400" aria-hidden="true" /><input id="register-email" type="email" autoComplete="email" placeholder="tu@correo.com" className={`${inputClass} pl-11`} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div></div>
               <div className="space-y-2"><label htmlFor="register-password" className="block text-sm font-medium">Contraseña</label><div className="relative"><LockKeyhole className="pointer-events-none absolute left-4 top-4 size-4 text-neutral-400" aria-hidden="true" /><input id="register-password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Crea tu contraseña" className={`${inputClass} pl-11 pr-12`} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /><button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={showPassword} className="absolute right-1 top-1 flex size-10 items-center justify-center rounded text-neutral-400 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e5ff00]">{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>
                 <div className="space-y-2 text-xs text-neutral-400" aria-live="polite"><p className="font-medium text-neutral-200">Requisitos de la contraseña:</p>{passwordRules.map(rule => <p key={rule.label} className={`flex items-center gap-2 ${rule.valid ? "text-[#e5ff00]" : "text-neutral-400"}`}>{rule.valid ? <CheckCircle2 size={16} aria-hidden="true" /> : <Circle size={16} aria-hidden="true" />}<span>{rule.label} <span className="sr-only">{rule.valid ? "cumplido" : "pendiente"}</span></span></p>)}<p>Puedes usar una frase con espacios, números o símbolos.</p>{passwordBytes > 72 && <p role="alert" className="text-neutral-200">La contraseña es demasiado larga. Prueba una más corta.</p>}</div>
               </div>
               <button type="button" onClick={handleStep0Continue} disabled={!form.email.trim() || !passwordValid || isLoading} className={primaryClass}>{isLoading ? "Enviando código..." : "Continuar"}<ArrowRight className="size-4" aria-hidden="true" /></button>
+              <GoogleAuthButton mode="signup" redirectTo={redirectTo} disabled={isLoading || showVerification} />
             </>}
             {step === 1 && <>
               <div><h1 className="text-3xl font-bold">Cuéntanos <span className="text-[#e5ff00]">sobre ti.</span></h1><p className="mt-3 text-sm text-neutral-400">Completa tus datos para continuar.</p></div>
@@ -110,7 +113,7 @@ export default function RegisterStepper() {
             {error && <p role="alert" className="border-l-2 border-[#e5ff00] pl-3 text-sm leading-relaxed text-neutral-300">{error}</p>}
           </motion.div>
         </AnimatePresence>
-        <div className="mt-6 text-center text-sm text-neutral-400">¿Ya tienes cuenta?{" "}<Link href={`/auth/login?redirect=${encodeURIComponent(redirectTo)}`} className="inline-flex items-center gap-1 font-semibold text-white hover:underline focus-visible:outline-2 focus-visible:outline-[#e5ff00]">Inicia sesión <ArrowUpRight className="size-3.5" aria-hidden="true" /></Link></div>
+        <div className="mt-6 text-center text-sm text-neutral-400">¿Ya tienes cuenta?{" "}<Link href={`/auth/login?redirect=${encodeURIComponent(redirectTo)}${isPurchase ? "&intent=purchase" : ""}`} className="inline-flex items-center gap-1 font-semibold text-white hover:underline focus-visible:outline-2 focus-visible:outline-[#e5ff00]">Inicia sesión <ArrowUpRight className="size-3.5" aria-hidden="true" /></Link></div>
       </section>
     </main>
     <footer className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4 text-[11px] text-neutral-400 sm:px-10 lg:px-14"><span>© {new Date().getUTCFullYear()} THENEXTTICKET</span><span className="flex items-center gap-1.5"><LockKeyhole className="size-3" aria-hidden="true" /> Tus datos, siempre contigo.</span></footer>

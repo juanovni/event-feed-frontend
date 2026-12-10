@@ -27,6 +27,7 @@ interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: (credential: string, password?: string) => Promise<void>;
   preRegister: (data: PreRegisterData) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
@@ -45,6 +46,15 @@ export const useAuthStore = create<AuthState>()(
 
       async login(email, password) {
         const { data } = await eventApi.post("/auth/login", { email, password });
+        set({
+          user: data.user,
+          accessToken: data.accessToken,
+          refreshToken: data.refreshToken,
+        });
+      },
+
+      async loginWithGoogle(credential, password) {
+        const { data } = await eventApi.post("/auth/google", { credential, password });
         set({
           user: data.user,
           accessToken: data.accessToken,

@@ -327,6 +327,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
       {
         event,
         action: "JOIN",
+        isPurchase: totalCost > 0,
         whatsappCheckoutToken,
         redirectTo: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : `/p/${event.slug}`,
       }
