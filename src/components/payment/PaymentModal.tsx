@@ -54,6 +54,7 @@ interface SmartPayCheckout {
   beneficiaryName: string;
   accountType: string;
   reference: string | null;
+  orderCode?: string | null;
 }
 
 interface PaymentModalProps {
@@ -481,6 +482,17 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                           </div>
                         </dl>
                       </section>
+                      {transfer.orderCode && (
+                        <section aria-label="Motivo de la transferencia" className="space-y-2 rounded-xl border bg-muted p-4">
+                          <p className="text-sm font-semibold">Escribe este código en el motivo de la transferencia</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <code className="break-all">{transfer.orderCode}</code>
+                            <Button type="button" variant="secondary" size="sm" onClick={() => void copyTransferValue(transfer.orderCode!, "Código de pedido")}>
+                              <Copy aria-hidden="true" /> Copiar código
+                            </Button>
+                          </div>
+                        </section>
+                      )}
                       {reservationExpiresAt && (
                         <p className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />

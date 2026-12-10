@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 const reasonLabels = {
+  POSSIBLE_STATEMENT_DUPLICATE: "Posible duplicado de un abono del extracto",
   MATCHED: "Coincidencia encontrada",
   ORIGIN_UNVERIFIED: "Origen del aviso sin verificar",
   RESERVATION_CLOSED: "Reserva cerrada o vencida",
@@ -41,6 +42,7 @@ type ReviewRow = {
   expiresAt: string | null;
   bankOperationAt: string | null;
   paid: boolean;
+  statementCredit?: { document: string; bankDate: string } | null;
   reason: Reason;
   review: { decision: "CREDIT_CONFIRMED" | "REJECTED"; createdAt: string; evidence: { reason?: string } } | null;
 };
@@ -48,12 +50,87 @@ type ReviewRow = {
 type ReviewResponse = { items: ReviewRow[]; hasNextPage: boolean };
 const date = (value: string) => new Date(value).toLocaleString("es-EC", { timeZone: "America/Guayaquil" });
 
+const importLabels: Record<string, string> = {
+  APPROVED: "Entradas habilitadas",
+  ALREADY_PAID: "Compra ya pagada",
+  RECONCILED_NO_STOCK: "Abono conciliado. Sin cupo disponible.",
+  RECONCILED_EVENT_UNAVAILABLE: "Abono conciliado. Evento no disponible.",
+  ORDER_NOT_FOUND: "Código sin compra en esta cuenta",
+  MULTIPLE_CREDITS: "Varios abonos con el mismo código",
+  MOVEMENT_ALREADY_USED: "Abono aplicado a otra compra",
+  AMOUNT_MISMATCH: "El importe no coincide",
+  DATE_MISMATCH: "La fecha del abono no corresponde",
+  ORDER_CLOSED: "Compra cerrada o rechazada",
+  POSSIBLE_EMAIL_DUPLICATE: "Posible duplicado de un aviso bancario",
+};
+
+type StatementResult = { orderCode: string; status: string };
+
+function StatementImport({ userId }: { userId: string }) {
+  const [connectionId, setConnectionId] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const client = useQueryClient();
+  const connections = useQuery({
+    queryKey: ["smartpay-statement-connections", userId],
+    queryFn: async () => (await eventApi.get<{ id: string; bankAccount: string; status: string }[]>("/smartpay/connections")).data,
+  });
+  const upload = useMutation({
+    mutationFn: async () => {
+      if (!file) throw new Error("Selecciona el extracto.");
+      const data = new FormData();
+      data.append("file", file);
+      return (await eventApi.post<{ credits: number; results: StatementResult[] }>(
+        `/smartpay/connections/${encodeURIComponent(connectionId)}/statements`, data,
+      )).data;
+    },
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey: ["smartpay-reviews", userId] }),
+      client.invalidateQueries({ queryKey: ["organizer-sales", userId] }),
+    ]),
+  });
+  const error = isAxiosError(upload.error) ? upload.error.response?.data?.message : undefined;
+
+  return (
+    <form className="space-y-3 rounded-xl border bg-card p-4" onSubmit={event => { event.preventDefault(); upload.mutate(); }}>
+      <h3 className="font-semibold">Importar extracto de Banco Guayaquil</h3>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="grid gap-1">
+          <Label htmlFor="statement-account">Cuenta vinculada</Label>
+          <select id="statement-account" className="rounded-md border bg-background p-2 text-sm" value={connectionId} onChange={event => setConnectionId(event.target.value)} disabled={upload.isPending} required>
+            <option value="">Selecciona una cuenta</option>
+            {connections.data?.filter(account => account.status === "ACTIVE").map(account => (
+              <option key={account.id} value={account.id}>{account.bankAccount}</option>
+            ))}
+          </select>
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="statement-file">Extracto .txt o .xls</Label>
+          <input id="statement-file" type="file" accept=".txt,.xls" onChange={event => setFile(event.target.files?.[0] ?? null)} disabled={upload.isPending} required />
+        </div>
+        <Button type="submit" disabled={!connectionId || !file || upload.isPending}>{upload.isPending ? "Conciliando…" : "Importar y conciliar"}</Button>
+      </div>
+      {connections.isError && <p role="alert" className="text-sm text-destructive">No se pudieron cargar las cuentas vinculadas.</p>}
+      {upload.isError && <p role="alert" className="text-sm text-destructive">{error ?? "No se pudo procesar el extracto. Puedes volver a importarlo."}</p>}
+      {upload.data && (
+        <div role="status" className="space-y-1 text-sm">
+          <p>{upload.data.credits ? `Abonos con código en el extracto: ${upload.data.credits}` : "El extracto no contiene abonos con código de pedido."}</p>
+          <ul className="max-h-56 space-y-1 overflow-auto">
+            {upload.data.results.map(result => (
+              <li key={result.orderCode}><code>{result.orderCode}</code> · {importLabels[result.status] ?? "Requiere revisión"}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </form>
+  );
+}
+
 function ReviewCard({ row, userId }: { row: ReviewRow; userId: string }) {
   const [confirmed, setConfirmed] = useState(false);
   const [rejection, setRejection] = useState("");
   const client = useQueryClient();
   const endpoint = `/smartpay/reconciliation/${encodeURIComponent(row.attemptId)}`;
-  const eligible = row.reason === "MATCHED" || row.reason === "ORIGIN_UNVERIFIED";
+  const eligible = !row.statementCredit && (row.reason === "MATCHED" || row.reason === "ORIGIN_UNVERIFIED");
   const creditedAt = row.bankOperationAt;
   const mutation = useMutation({
     mutationFn: async (action: "confirm" | "finalize" | "reject") => {
@@ -84,7 +161,16 @@ function ReviewCard({ row, userId }: { row: ReviewRow; userId: string }) {
     ]),
   });
 
+  const retryStatement = useMutation({
+    mutationFn: async () => (await eventApi.post<StatementResult>(`${endpoint}/statement-finalize`)).data,
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey: ["smartpay-reviews", userId] }),
+      client.invalidateQueries({ queryKey: ["organizer-sales", userId] }),
+    ]),
+  });
+
   const label = row.paid ? "Entradas habilitadas"
+    : row.statementCredit ? "Abono conciliado por extracto"
     : row.review?.decision === "REJECTED" ? "Rechazada"
     : row.review?.decision === "CREDIT_CONFIRMED" ? "Abono verificado"
     : reasonLabels[row.reason] ?? "En revisión";
@@ -100,7 +186,8 @@ function ReviewCard({ row, userId }: { row: ReviewRow; userId: string }) {
         <Badge variant="outline">{label}</Badge>
       </header>
       <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-        <div><dt className="text-muted-foreground">Comprobante</dt><dd className="break-all font-mono">{row.reference}</dd></div>
+        {row.reference && <div><dt className="text-muted-foreground">Comprobante</dt><dd className="break-all font-mono">{row.reference}</dd></div>}
+        {row.statementCredit && <div><dt className="text-muted-foreground">Documento bancario</dt><dd className="break-all font-mono">{row.statementCredit.document} · {row.statementCredit.bankDate}</dd></div>}
         <div><dt className="text-muted-foreground">Importe</dt><dd>{new Intl.NumberFormat("es-EC", { style: "currency", currency: row.currency }).format(row.amountCents / 100)}</dd></div>
         <div><dt className="text-muted-foreground">Cuenta beneficiaria</dt><dd>Banco Guayaquil · termina en {row.beneficiaryLastFour}</dd></div>
         {creditedAt && <div><dt className="text-muted-foreground">Fecha de operación</dt><dd>{date(creditedAt)} (Ecuador continental)</dd></div>}
@@ -127,7 +214,16 @@ function ReviewCard({ row, userId }: { row: ReviewRow; userId: string }) {
           Habilitar entradas
         </Button>
       )}
-      {!row.paid && !row.review && (
+      {!row.paid && row.statementCredit && (
+        <div className="mt-4 space-y-2">
+          <Button type="button" disabled={retryStatement.isPending} onClick={() => retryStatement.mutate()}>
+            {retryStatement.isPending ? "Consultando cupo…" : "Reintentar habilitación"}
+          </Button>
+          {retryStatement.data && <p role="status" className="text-sm">{importLabels[retryStatement.data.status] ?? "Requiere revisión"}</p>}
+          {retryStatement.isError && <p role="alert" className="text-sm text-destructive">No se pudo reintentar la habilitación.</p>}
+        </div>
+      )}
+      {!row.paid && !row.review && !row.statementCredit && (
         <details className="mt-4 text-sm">
           <summary className="cursor-pointer font-medium">Rechazar transferencia</summary>
           <form className="mt-2 space-y-2" onSubmit={e => { e.preventDefault(); mutation.mutate("reject"); }}>
@@ -155,6 +251,7 @@ export function SmartPayReviews({ userId }: { userId: string }) {
         <h2 id="smartpay-reviews-title" className="text-lg font-semibold">Transferencias SmartPay</h2>
         <Button type="button" variant="outline" disabled={isFetching} onClick={() => void refetch()}>Actualizar bandeja</Button>
       </div>
+      <StatementImport userId={userId} />
       {isPending && <p role="status" className="text-sm text-muted-foreground">Cargando transferencias…</p>}
       {isError && <p role="alert" className="text-sm text-destructive">No se pudieron cargar las transferencias.</p>}
       {data && !data.items.length && <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">Todavía no hay comprobantes reportados.</p>}
