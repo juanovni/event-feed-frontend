@@ -12,9 +12,10 @@ import { Label } from "@/components/ui/label";
 type GoogleIdentity = {
   initialize(config: { client_id: string; callback: (response: { credential: string }) => void }): void;
   renderButton(element: HTMLElement, options: {
-    theme: "filled_black";
+    theme: "outline" | "filled_black";
     size: "large";
-    text: "signin_with" | "signup_with";
+    text: "continue_with" | "signup_with";
+    logo_alignment?: "center";
     shape: "rectangular";
     width: number;
     locale: string;
@@ -79,9 +80,10 @@ export function GoogleAuthButton({ mode, redirectTo, disabled }: {
       },
     });
     identity.renderButton(button, {
-      theme: "filled_black",
+      theme: mode === "signin" ? "outline" : "filled_black",
       size: "large",
-      text: mode === "signup" ? "signup_with" : "signin_with",
+      text: mode === "signup" ? "signup_with" : "continue_with",
+      logo_alignment: mode === "signin" ? "center" : undefined,
       shape: "rectangular",
       width: Math.min(button.clientWidth, 400),
       locale: "es",
