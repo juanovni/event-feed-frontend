@@ -3,7 +3,7 @@
 import { geistSans } from "@/config/fonts";
 import { useEvents } from "@/hooks/event/useEvent";
 import type { Event } from "@/interfaces";
-import { HomeBanner } from "./HomeBanner";
+import { HomeBannerSlider } from "./HomeBannerSlider";
 import { HomeNearby } from "./HomeNearby";
 import { PastEvents } from "./PastEvents";
 import { UpcomingEventsCarousel } from "./UpcomingEventsCarousel";
@@ -27,7 +27,7 @@ export default function HomePage() {
 
   return (
     <div className={`space-y-16 pb-16 md:space-y-24 ${geistSans.className}`}>
-      <HomeBanner exploreHref={exploreHref} />
+      <HomeBannerSlider exploreHref={exploreHref} />
 
       <UpcomingEventsCarousel
         events={upcoming}
