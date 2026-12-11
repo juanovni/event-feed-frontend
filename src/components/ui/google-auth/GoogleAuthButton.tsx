@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+type GoogleButtonShape = "rectangular" | "pill";
+
 type GoogleIdentity = {
   initialize(config: { client_id: string; callback: (response: { credential: string }) => void }): void;
   renderButton(element: HTMLElement, options: {
@@ -16,7 +18,7 @@ type GoogleIdentity = {
     size: "large";
     text: "continue_with" | "signup_with";
     logo_alignment?: "center";
-    shape: "rectangular";
+    shape: GoogleButtonShape;
     width: number;
     locale: string;
   }): void;
@@ -24,10 +26,12 @@ type GoogleIdentity = {
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
 
-export function GoogleAuthButton({ mode, redirectTo, disabled }: {
+export function GoogleAuthButton({ mode, redirectTo, disabled, showDivider = true, shape = "rectangular" }: {
   mode: "signin" | "signup";
   redirectTo: string;
   disabled?: boolean;
+  showDivider?: boolean;
+  shape?: GoogleButtonShape;
 }) {
   const router = useRouter();
   const loginWithGoogle = useAuthStore(state => state.loginWithGoogle);
@@ -84,12 +88,12 @@ export function GoogleAuthButton({ mode, redirectTo, disabled }: {
       size: "large",
       text: mode === "signup" ? "signup_with" : "continue_with",
       logo_alignment: mode === "signin" ? "center" : undefined,
-      shape: "rectangular",
+      shape,
       width: Math.min(button.clientWidth, 400),
       locale: "es",
     });
     return () => { active = false; button.replaceChildren(); };
-  }, [mode, ready, submit]);
+  }, [mode, ready, shape, submit]);
 
   if (!clientId) return null;
 
@@ -102,12 +106,18 @@ export function GoogleAuthButton({ mode, redirectTo, disabled }: {
     <div className="space-y-3">
       <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive"
         onReady={() => setReady(true)} onError={() => setError("No pudimos cargar el botón de Google.")} />
-      <div className="flex items-center gap-3 text-xs text-neutral-400">
+      {showDivider && <div className="flex items-center gap-3 text-xs text-neutral-400">
         <span className="h-px flex-1 bg-neutral-800" aria-hidden="true" />
         o continúa con Google
         <span className="h-px flex-1 bg-neutral-800" aria-hidden="true" />
-      </div>
-      <div ref={container} inert={pending || disabled} className="min-h-10 w-full" />
+      </div>}
+      <div
+        ref={container}
+        inert={pending || disabled}
+        className={shape === "pill"
+          ? "grid h-11 w-full grid-cols-[minmax(0,1fr)] items-center overflow-hidden rounded-full has-[iframe]:bg-white focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary [&_iframe]:[clip-path:inset(4px_12px_round_9999px)]"
+          : "min-h-10 w-full"}
+      />
       {pending && <p role="status" className="text-sm text-neutral-400">Verificando tu cuenta…</p>}
       {error && <p role={linkCredential ? "status" : "alert"} className="text-sm text-neutral-300">{error}</p>}
       {linkCredential && (
