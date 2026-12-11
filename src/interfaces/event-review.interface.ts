@@ -1,3 +1,5 @@
+import type { EventTicketType } from "./event.interface";
+
 export type PublicationStatus = "in_review" | "changes_requested" | "awaiting_organizer" | "published";
 export type CommissionMode = "percent" | "fixed";
 
@@ -26,7 +28,7 @@ export interface EventReview {
   reviewNote: string | null;
   updatedAt: string;
   user: { name: string; username: string };
-  eventTicketTypes: { id: string; name: string; price: number; quantity: number }[];
+  eventTicketTypes: Pick<EventTicketType, "id" | "name" | "price" | "quantity" | "tableDetails">[];
 }
 
 export const eventReviewStatusLabels: Record<PublicationStatus, string> = {

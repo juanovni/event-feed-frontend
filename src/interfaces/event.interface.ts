@@ -1,6 +1,20 @@
 import { Comment } from "./comment.interface";
 import { User } from "./user.interface";
 
+export interface TableTicketMetadata {
+  capacity: number;
+  location: string | null;
+}
+
+export interface EventTicketType {
+  id: string;
+  name: string;
+  price: number;
+  quantity: number;
+  validUntil: string | null;
+  tableDetails?: TableTicketMetadata | null;
+}
+
 export interface Event {
   id: string;
   slug?: string;
@@ -31,13 +45,7 @@ export interface Event {
   isAttending: boolean;
   hasPaid?: boolean;
   userStatus: UserStatus;
-  eventTicketTypes: {
-    id: string;
-    name: string;
-    price: number;
-    quantity: number;
-    validUntil: string | null;
-  }[];
+  eventTicketTypes: EventTicketType[];
 }
 export type UserStatus = 'attending' | 'interested' | 'none';
 export type EventCategory =

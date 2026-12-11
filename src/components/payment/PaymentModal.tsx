@@ -20,6 +20,9 @@ import { eventApi } from "@/api/event.api";
 import { toast } from "sonner";
 import { isAxiosError } from "axios";
 import { clearCheckoutKey, getCheckoutKey, rememberCheckoutAttempt, type CheckoutKey } from "@/utils/payment-checkout-key";
+import { readCheckoutDraft, updateCheckoutDraft } from "@/utils/checkout-draft";
+import { TableTicketDetails } from "@/components/events/TableTicketDetails";
+import { isTableTicket } from "@/utils/table-ticket";
 import { useAuthStore } from "@/store";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -196,15 +199,47 @@ function SmartPayTransferProgress({ transfer, reservationActive, copyReference }
   );
 }
 
+const billingFields = {
+  name: "checkout-name",
+  email: "checkout-email",
+  phone: "checkout-phone",
+  documentNumber: "checkout-document",
+  billingName: "checkout-billing-name",
+} as const;
+
+type BillingField = keyof typeof billingFields;
+
+const documentFormats = {
+  cedula: { pattern: /^\d{10}$/, help: "Ingresa los 10 dígitos de la cédula." },
+  ruc: { pattern: /^\d{13}$/, help: "Ingresa los 13 dígitos del RUC." },
+  passport: { pattern: /^[a-zA-Z0-9-]{3,30}$/, help: "Ingresa de 3 a 30 caracteres: letras, números o guiones." },
+} as const;
+
+type DocumentType = keyof typeof documentFormats;
+type BillingDetails = Record<BillingField, string> & { documentType: DocumentType };
+
+// Mantiene el mismo formato de correo que valida el backend con Zod.
+const billingEmailPattern = /^(?!\.)(?!.*\.\.)[a-z0-9_'+.\-]*[a-z0-9_+\-]@(?:[a-z0-9][a-z0-9\-]*\.)+[a-z]{2,}$/i;
+
+const emptyQuantities: Record<string, number> = {};
+
+function ticketLimit(ticket: Event["eventTicketTypes"][number]) {
+  if (ticket.validUntil && new Date(ticket.validUntil).getTime() < Date.now()) return 0;
+  // El backend admite hasta 50 unidades por tipo.
+  return Math.max(0, Math.min(ticket.quantity, 50));
+}
+
 interface PaymentModalProps {
   event: Event;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onRequireLogin?: () => void;
   onSuccess?: () => void;
   whatsappCheckoutToken?: string;
+  transferAttemptId?: string;
 }
 
-export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken }: PaymentModalProps) {
+export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsappCheckoutToken, transferAttemptId }: PaymentModalProps) {
   const router = useRouter();
   const user = useAuthStore(state => state.user);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -217,25 +252,41 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   const [verificationLoading, setVerificationLoading] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"PAYPHONE" | "SMARTPAY">("PAYPHONE");
   const [transfer, setTransfer] = useState<SmartPayCheckout | null>(null);
+  const [recoveryError, setRecoveryError] = useState(false);
+  const [recoveryRevision, setRecoveryRevision] = useState(0);
   const [reference, setReference] = useState("");
   const [transferBusy, setTransferBusy] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
 
   const phoneEdited = useRef(false);
   const checkoutKeyRef = useRef<CheckoutKey | null>(null);
-  const [billing, setBilling] = useState({
+  const [billing, setBilling] = useState<BillingDetails>({
     name: "", email: "", phone: "", documentType: "cedula", documentNumber: "", billingName: "",
   });
+  const [touchedBillingFields, setTouchedBillingFields] = useState<Partial<Record<BillingField, boolean>>>({});
+  const [billingSubmitted, setBillingSubmitted] = useState(false);
+  const [billingFocus, setBillingFocus] = useState<{ field: BillingField }>();
+  const initializedBillingUser = useRef<string | undefined>(undefined);
+
   useEffect(() => {
-    if (open) {
-      phoneEdited.current = false;
-      setWhatsAppVerification(undefined);
-      const name = [user?.name, user?.lastName].filter(Boolean).join(" ");
-      setBilling({ name, email: user?.email ?? "", phone: user?.phone ?? "", documentType: "cedula", documentNumber: "", billingName: name });
-      setStep("tickets");
-      setTermsAccepted(false);
-      setPromoterCode(new URLSearchParams(window.location.search).get("ref")?.trim().slice(0, 64) ?? "");
+    if (!open) {
+      initializedBillingUser.current = undefined;
+      return;
     }
+
+    const userId = user?.id ?? "";
+    if (initializedBillingUser.current === userId) return;
+
+    initializedBillingUser.current = userId;
+    phoneEdited.current = false;
+    setWhatsAppVerification(undefined);
+    const name = [user?.name, user?.lastName].filter(Boolean).join(" ");
+    setBilling({ name, email: user?.email ?? "", phone: user?.phone ?? "", documentType: "cedula", documentNumber: "", billingName: name });
+    setTouchedBillingFields({});
+    setBillingSubmitted(false);
+    setBillingFocus(undefined);
+    setStep("tickets");
+    setTermsAccepted(false);
   }, [open, user?.id, user?.name, user?.lastName, user?.email, user?.phone]);
 
   useEffect(() => {
@@ -243,14 +294,19 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
     setReference("");
     setPaymentMethod("PAYPHONE");
     if (!open || !user?.id) return;
+    setRecoveryError(false);
     const controller = new AbortController();
-    eventApi.get<SmartPayCheckout | null>(`/payments/smartpay/event/${encodeURIComponent(event.id)}`, { signal: controller.signal })
+    const path = transferAttemptId ? `/payments/smartpay/${encodeURIComponent(transferAttemptId)}`
+      : `/payments/smartpay/event/${encodeURIComponent(event.id)}`;
+    eventApi.get<SmartPayCheckout | null>(path, { signal: controller.signal })
       .then(({ data }) => {
-        if (data && !controller.signal.aborted) setTransfer(previous => previous ?? data);
+        if (controller.signal.aborted) return;
+        if (data) setTransfer(previous => previous ?? data);
+        else if (transferAttemptId) setRecoveryError(true);
       })
-      .catch(() => {});
+      .catch(() => { if (transferAttemptId && !controller.signal.aborted) setRecoveryError(true); });
     return () => controller.abort();
-  }, [open, user?.id, event.id]);
+  }, [open, user?.id, event.id, transferAttemptId, recoveryRevision]);
 
   useEffect(() => {
     if (!open || !user?.id || user.phone !== undefined) return;
@@ -272,7 +328,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
     let active = true;
     const code = promoterCode.trim();
     setPromoter(null); setPromoterError("");
-    if (!open || !code) { setPromoterChecking(false); return () => { active = false; }; }
+    if (!open || !user?.id || !code) { setPromoterChecking(false); return () => { active = false; }; }
     setPromoterChecking(true);
     const timer = window.setTimeout(() => {
       eventApi.post<{ name: string }>("/promoters/validate", { eventId: event.id, code })
@@ -281,37 +337,67 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
         .finally(() => { if (active) setPromoterChecking(false); });
     }, 400);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [open, promoterCode, event.id]);
+  }, [open, promoterCode, event.id, user?.id]);
   const [confirmedTicketHref, setConfirmedTicketHref] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ lines: { name: string; quantity: number; amount: number }[]; subtotal: number; tax: number; total: number; taxRate: number; currency: string; smartPayAvailable?: boolean; smartPayReservationMinutes?: number } | null>(null);
   const [quoteError, setQuoteError] = useState(false);
   const [quoteRevision, setQuoteRevision] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Cantidades por cada tipo de ticket
-  const [quantities, setQuantities] = useState<Record<string, number>>(() => {
-    const q: Record<string, number> = {};
-    for (const ticket of event.eventTicketTypes ?? []) {
-      q[ticket.id] = 0;
+  const [selection, setSelection] = useState<{ eventId: string; quantities: Record<string, number> }>();
+  const [selectionAdjusted, setSelectionAdjusted] = useState(false);
+  const quantities = selection?.eventId === event.id ? selection.quantities : emptyQuantities;
+
+  useEffect(() => {
+    if (!open || transferAttemptId) {
+      setSelection(undefined);
+      setSelectionAdjusted(false);
+      return;
     }
-    return q;
-  });
+    const draft = readCheckoutDraft(event.id);
+    const saved = draft?.quantities ?? emptyQuantities;
+    const restored: Record<string, number> = Object.create(null);
+    for (const ticket of event.eventTicketTypes ?? []) {
+      const quantity = saved[ticket.id];
+      if (!Number.isSafeInteger(quantity) || quantity <= 0) continue;
+      const available = Math.min(quantity, ticketLimit(ticket));
+      if (available > 0) restored[ticket.id] = available;
+    }
+    setSelection({ eventId: event.id, quantities: restored });
+    setSelectionAdjusted(previous => previous || Object.entries(saved).some(([id, value]) => value > (restored[id] ?? 0)));
+  }, [open, transferAttemptId, event.id, event.eventTicketTypes]);
 
+  useEffect(() => {
+    if (selection?.eventId === event.id) updateCheckoutDraft(event.id, { quantities: selection.quantities });
+  }, [event.id, selection]);
 
-  // Incrementar
-  const increment = (id: string) => {
-    setQuantities((prev) => ({
-      ...prev,
-      [id]: (prev[id] ?? 0) + 1,
-    }));
+  useEffect(() => {
+    if (!open || transferAttemptId) return;
+    const draft = readCheckoutDraft(event.id);
+    const linkCode = new URLSearchParams(window.location.search).get("ref")?.trim().slice(0, 64);
+    const code = linkCode && linkCode !== draft?.promoterLinkCode ? linkCode : draft?.promoterCode ?? "";
+    setPromoterCode(code);
+    if (linkCode && linkCode !== draft?.promoterLinkCode) {
+      updateCheckoutDraft(event.id, { promoterCode: code, promoterLinkCode: linkCode });
+    }
+  }, [event.id, open, transferAttemptId]);
+
+  const changePromoterCode = (code: string) => {
+    setPromoterCode(code);
+    updateCheckoutDraft(event.id, { promoterCode: code.trim() });
   };
 
-  // Decrementar
-  const decrement = (id: string) => {
-    setQuantities((prev) => ({
-      ...prev,
-      [id]: Math.max(0, (prev[id] ?? 0) - 1),
-    }));
+  const changeQuantity = (id: string, delta: number, limit: number) => {
+    setQuote(null);
+    setSelection(previous => {
+      if (previous?.eventId !== event.id) return previous;
+      const current = previous.quantities[id] ?? 0;
+      const quantity = Math.max(0, Math.min(current + delta, limit));
+      if (quantity === current) return previous;
+      const next = { ...previous.quantities, [id]: quantity };
+      if (quantity === 0) delete next[id];
+      return { eventId: event.id, quantities: next };
+    });
   };
 
   const items = useMemo(() => (event.eventTicketTypes ?? [])
@@ -323,16 +409,15 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
     })), [event.id, event.eventTicketTypes, quantities]);
 
   useEffect(() => {
-    let active = true;
     setQuote(null);
     setQuoteError(false);
-    if (open && items.length) {
-      eventApi.post("/payments/quote", { items })
-        .then(({ data }) => { if (active) setQuote(data); })
-        .catch(() => { if (active) setQuoteError(true); });
-    }
-    return () => { active = false; };
-  }, [open, items, quoteRevision]);
+    if (!open || !user?.id || transferAttemptId || !items.length) return;
+    const controller = new AbortController();
+    eventApi.post("/payments/quote", { items }, { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setQuote(data); })
+      .catch(() => { if (!controller.signal.aborted) setQuoteError(true); });
+    return () => controller.abort();
+  }, [open, user?.id, items, quoteRevision, transferAttemptId]);
 
   const prepareWhatsAppVerification = async () => {
     setVerificationLoading(true);
@@ -350,14 +435,53 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
     }
   };
 
+  const documentFormat = documentFormats[billing.documentType];
+  const billingErrors: Partial<Record<BillingField, string>> = {};
+  const email = billing.email.trim();
+  const phone = billing.phone.trim();
+  if (!billing.name.trim() || billing.name.trim().length > 150) billingErrors.name = "Ingresa tu nombre completo (máximo 150 caracteres).";
+  if (!billingEmailPattern.test(email) || email.length > 254) billingErrors.email = "Ingresa un correo válido, por ejemplo, nombre@ejemplo.com.";
+  if (phone.length < 5 || phone.length > 30) billingErrors.phone = "Ingresa un teléfono de contacto de entre 5 y 30 caracteres.";
+  if (!documentFormat.pattern.test(billing.documentNumber.trim())) billingErrors.documentNumber = documentFormat.help;
+  if (!billing.billingName.trim() || billing.billingName.trim().length > 150) billingErrors.billingName = "Ingresa el nombre o razón social que debe aparecer en la factura.";
+
+  const visibleBillingError = (field: BillingField) =>
+    billingSubmitted || touchedBillingFields[field] ? billingErrors[field] : undefined;
+
+  const billingInputProps = (field: BillingField, helpId?: string) => {
+    const id = billingFields[field];
+    const invalid = Boolean(visibleBillingError(field));
+    return {
+      id,
+      required: true,
+      value: billing[field],
+      "aria-invalid": invalid || undefined,
+      "aria-describedby": invalid ? [helpId, `${id}-error`].filter(Boolean).join(" ") : helpId,
+      onBlur: () => setTouchedBillingFields(previous => previous[field] ? previous : { ...previous, [field]: true }),
+      onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+        if (field === "phone") phoneEdited.current = true;
+        const { value } = event.target;
+        setBilling(previous => ({ ...previous, [field]: value }));
+        setBillingFocus(previous => previous?.field === field ? undefined : previous);
+      },
+    };
+  };
+
+  const billingFeedback = (field: BillingField) => {
+    const error = visibleBillingError(field);
+    return error ? <p id={`${billingFields[field]}-error`} className="text-sm text-destructive">{error}</p> : null;
+  };
+
   const handlePayment = async () => {
     if (!user?.id || !items.length || !quote || !termsAccepted || (promoterCode.trim() && promoter?.code !== promoterCode.trim())) return;
-    const idPattern = billing.documentType === "cedula" ? /^\d{10}$/ : billing.documentType === "ruc" ? /^\d{13}$/ : /^[a-zA-Z0-9-]{3,30}$/;
-    if (!billing.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billing.email.trim()) ||
-        billing.phone.trim().length < 5 || !billing.billingName.trim() || !idPattern.test(billing.documentNumber.trim())) {
-      toast.error("Completa tus datos y revisa el número de identificación.");
+    const firstInvalidField = (Object.keys(billingFields) as BillingField[]).find(field => billingErrors[field]);
+    if (firstInvalidField) {
+      setBillingSubmitted(true);
+      setStep("details");
+      setBillingFocus({ field: firstInvalidField });
       return;
     }
+    setBillingFocus(undefined);
     if (step === "details" && quote.total > 0 && !activeSmartPay) {
       setPaymentMethod("PAYPHONE");
       setStep("payphone");
@@ -382,6 +506,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
         return;
       }
       if (data.status === "approved" && typeof data.ticketId === "string") {
+        setSelection({ eventId: event.id, quantities: {} });
         checkoutKeyRef.current = null;
         try { clearCheckoutKey(checkoutKey); } catch { /* Checkout can continue without storage. */ }
         setConfirmedTicketHref("/ticket/" + encodeURIComponent(data.ticketId));
@@ -394,6 +519,8 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
       if (typeof data.attemptId === "string") {
         try { rememberCheckoutAttempt(data.attemptId, checkoutKey); } catch { /* Checkout can continue without storage. */ }
       }
+      updateCheckoutDraft(event.id, { quantities: {} });
+      onOpenChange(false);
       window.location.assign(url.href);
     } catch (error) {
       const code = isAxiosError(error) ? error.response?.data?.code : undefined;
@@ -417,6 +544,10 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   };
 
   const returnToPaymentMethods = () => {
+    if (transferAttemptId) {
+      onOpenChange(false);
+      return;
+    }
     if (user?.id) {
       try { clearCheckoutKey(checkoutKeyRef.current ?? getCheckoutKey(user.id, event.id)); }
       catch { /* El checkout también funciona sin almacenamiento local. */ }
@@ -452,7 +583,10 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
         ? await eventApi.post<SmartPayCheckout>(`/payments/smartpay/${encodeURIComponent(transfer.attemptId)}/reference`, { reference: reference.trim() })
         : await eventApi.get<SmartPayCheckout | null>(`/payments/smartpay/${encodeURIComponent(transfer.attemptId)}`);
       if (data?.status === "canceled") returnToPaymentMethods();
-      else if (data) setTransfer(data);
+      else if (data) {
+        if (data.status === "approved") setSelection({ eventId: event.id, quantities: {} });
+        setTransfer(data);
+      }
     } catch (error) {
       toast.error(isAxiosError(error) && typeof error.response?.data?.message === "string"
         ? error.response.data.message : "No pudimos actualizar el estado de esta transferencia.");
@@ -467,7 +601,9 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
     ? 0 : Math.max(0, Math.ceil((reservationDeadline - clock) / 1000));
   const canTransfer = transfer?.status === "awaiting_transfer" && remainingSeconds > 0;
   const transferUnderReview = transfer?.status === "review_required";
-  const showTransferProgress = Boolean(transfer?.reference || transfer?.creditConfirmed || transfer?.status === "approved");
+  const transferCanceled = transfer?.status === "canceled";
+  const showTransferProgress = Boolean(transfer?.reference || transfer?.creditConfirmed ||
+    transfer?.status === "approved" || transfer?.status === "rejected");
   const reservationExpired = transfer?.status === "expired" ||
     (transfer?.status === "awaiting_transfer" && reservationDeadline !== undefined && remainingSeconds === 0);
   const transferAmount = transfer ? (transfer.amountCents / 100).toFixed(2) : "";
@@ -499,9 +635,13 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   const ticketHref = transfer?.status === "approved" ? "/ticket/" + encodeURIComponent(transfer.ticketId) : confirmedTicketHref;
   const activeStep = transfer || confirmedTicketHref || step === "payphone" ? 3 : step === "details" ? 2 : 1;
   const entryCount = items.reduce((total, item) => total + item.quantity, 0);
+  const hasSelectedTable = (event.eventTicketTypes ?? []).some(ticket => quantities[ticket.id] > 0 && isTableTicket(ticket));
+  const accessCountLabel = hasSelectedTable
+    ? `${entryCount} ${entryCount === 1 ? "acceso QR" : "accesos QR"}`
+    : `${entryCount} ${entryCount === 1 ? "entrada" : "entradas"}`;
   const taxPercent = ((quote?.taxRate ?? ticketTaxRate) * 100).toLocaleString("es-EC");
   const totalLabel = quote ? "$" + (quote.total / 100).toFixed(2) + " " + quote.currency : null;
-  const showCheckoutActionInCard = !ticketHref && !showTransferProgress;
+  const showCheckoutActionInCard = !ticketHref && !showTransferProgress && !transferCanceled && !(transferAttemptId && !transfer);
   const reportTransferAction = transfer && (
     <Button type="submit" form="smartpay-report-form" className={checkoutActionClassName}
       disabled={transferBusy || !reference}>
@@ -511,8 +651,9 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   );
   const continueAction = (
     <Button type="button" className={checkoutActionClassName}
-      disabled={!quote || isProcessing} onClick={() => setStep("details")}>
-      Continuar a datos y pago <ArrowRight aria-hidden="true" />
+      disabled={!items.length || isProcessing || (user ? !quote : !onRequireLogin)}
+      onClick={() => user ? setStep("details") : onRequireLogin?.()}>
+      {user ? "Continuar a datos y pago" : "Iniciar sesión para continuar"} <ArrowRight aria-hidden="true" />
     </Button>
   );
   const paymentAction = (
@@ -526,6 +667,23 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
       <ArrowRight aria-hidden="true" />
     </Button>
   );
+  const quoteStatus = (
+    <div className="space-y-2 text-sm text-muted-foreground">
+      <p role="status">
+        {quoteError ? "No se pudo calcular el resumen."
+          : !items.length ? "Selecciona tus entradas."
+          : user ? "Calculando resumen..." : "Calcularemos el total actualizado al iniciar sesión."}
+      </p>
+      {quoteError && (
+        <Button type="button" variant="outline" size="sm" onClick={() => {
+          setQuoteError(false);
+          setQuoteRevision(previous => previous + 1);
+        }}>
+          <RefreshCw aria-hidden="true" /> Reintentar cotización
+        </Button>
+      )}
+    </div>
+  );
   const checkoutBodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -535,6 +693,12 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
   useEffect(() => {
     checkoutBodyRef.current?.scrollTo({ top: 0 });
   }, [activeStep, open]);
+
+  useEffect(() => {
+    if (open && step === "details" && billingFocus) {
+      document.getElementById(billingFields[billingFocus.field])?.focus();
+    }
+  }, [billingFocus, open, step]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -569,7 +733,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                   <div className="min-w-0">
                     <span className="block min-h-6 py-1 text-xs font-semibold sm:text-sm">Paso {index + 1} - {title}</span>
                     <span className="block text-[11px] text-muted-foreground sm:text-xs">
-                      {step === "payphone" && index === 0 ? entryCount + (entryCount === 1 ? " entrada seleccionada" : " entradas seleccionadas")
+                      {step === "payphone" && index === 0 ? accessCountLabel
                         : step === "payphone" && index === 1 ? "PayPhone · Tarjeta"
                         : step === "payphone" && index === 2 ? "Pagar con PayPhone"
                         : showTransferProgress && index === 2 ? "Estado de tu transferencia" : description}
@@ -581,7 +745,12 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
           </ol>
         </div>
         <div ref={checkoutBodyRef} className="min-h-0 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
-          {transfer ? (
+          {transferCanceled ? (
+            <DialogHeader>
+              <DialogTitle>Transferencia cancelada</DialogTitle>
+              <DialogDescription>La reserva se liberó. Puedes volver al evento para iniciar una compra.</DialogDescription>
+            </DialogHeader>
+          ) : transfer ? (
             <>
               <DialogHeader className="sr-only">
                 <DialogTitle>Transferencia bancaria SmartPay</DialogTitle>
@@ -712,6 +881,13 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                 </div>
               )}
             </>
+          ) : transferAttemptId ? (
+            <DialogHeader>
+              <DialogTitle>Consultar transferencia</DialogTitle>
+              <DialogDescription role="status">
+                {recoveryError ? "No pudimos consultar esta transferencia. Vuelve a consultar o revisa el intento en Mis entradas." : "Estamos consultando la transferencia…"}
+              </DialogDescription>
+            </DialogHeader>
           ) : confirmedTicketHref ? (
             <>
               <DialogHeader>
@@ -762,7 +938,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 id="payphone-summary" className="text-lg font-semibold">Resumen de orden</h3>
-                    <span className="rounded-full bg-secondary px-2.5 py-1 text-xs text-muted-foreground">{entryCount} {entryCount === 1 ? "entrada" : "entradas"}</span>
+                    <span className="rounded-full bg-secondary px-2.5 py-1 text-xs text-muted-foreground">{accessCountLabel}</span>
                   </div>
                   <p className="text-xs text-muted-foreground">{event.title} · {formatDate(event.eventDate)}</p>
                 </div>
@@ -785,7 +961,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                       <span className="text-2xl font-bold tabular-nums text-primary sm:text-3xl">{totalLabel}</span>
                     </p>
                   </>
-                ) : <p role="status" className="text-sm text-muted-foreground">{quoteError ? "No se pudo calcular el resumen." : "Calculando resumen..."}</p>}
+                ) : quoteStatus}
                 <div className="hidden lg:block">{paymentAction}</div>
                 <div className="space-y-1 text-center text-xs text-muted-foreground">
                   <p className="flex items-center justify-center gap-1.5"><LockKeyhole aria-hidden="true" className="size-3.5 text-emerald-400" /> Conexión cifrada</p>
@@ -802,54 +978,101 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                     <DialogDescription className="text-sm text-muted-foreground">
                       {step === "tickets"
                         ? "Escoge cuántas entradas deseas comprar. El precio ya incluye IVA (" + taxPercent + " %)."
-                        : "Enviaremos tus entradas digitales a este correo y emitiremos tu factura con estos datos."}
+                        : "Completa los campos obligatorios para continuar con la compra."}
                     </DialogDescription>
                   </DialogHeader>
-                  {step === "tickets" ? (event.eventTicketTypes ?? []).map((ticket) => (
-                    <div
-                      key={ticket.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border bg-card p-4"
-                    >
-                      <div>
-                        <p className="font-semibold">{ticket.name}</p>
-                        <p className="text-sm font-medium text-primary">{ticket.price > 0 ? `$${getTicketPriceWithTax(ticket.price).toFixed(2)} · IVA incluido` : "Gratis"}</p>
+                  {step === "tickets" && selectionAdjusted && (
+                    <p role="status" className="text-sm text-muted-foreground">Ajustamos tu selección al cupo actual. Revisa las cantidades antes de continuar.</p>
+                  )}
+                  {step === "tickets" ? (event.eventTicketTypes ?? []).map(ticket => {
+                    const quantity = quantities[ticket.id] ?? 0;
+                    const limit = ticketLimit(ticket);
+                    return (
+                      <div
+                        key={ticket.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border bg-card p-4"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <p className="break-words font-semibold">{ticket.name}</p>
+                          <p className="text-sm font-medium text-primary">{ticket.price > 0 ? `$${getTicketPriceWithTax(ticket.price).toFixed(2)}${isTableTicket(ticket) ? " por mesa" : ""} · IVA incluido` : "Gratis"}</p>
+                          <TableTicketDetails ticket={ticket} />
+                          <p className="text-xs text-muted-foreground">
+                            {limit === 0 ? "Agotado" : quantity >= limit ? "Límite alcanzado" : `Cupo disponible: ${ticket.quantity}`}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button type="button" size="icon" className="border border-neutral-700 bg-secondary text-neutral-200 hover:bg-accent hover:text-white" aria-label={"Disminuir cantidad de " + ticket.name}
+                            disabled={quantity === 0} onClick={() => changeQuantity(ticket.id, -1, limit)}>
+                            <Minus className="h-4 w-4" />
+                          </Button>
+
+                          <span className="w-6 text-center tabular-nums">{quantity}</span>
+
+                          <Button type="button" className="brand-button" size="icon" aria-label={"Aumentar cantidad de " + ticket.name} disabled={!selection || quantity >= limit} onClick={() => changeQuantity(ticket.id, 1, limit)}>
+                            <Plus className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button type="button" size="icon" className="border border-neutral-700 bg-secondary text-neutral-200 hover:bg-accent hover:text-white" aria-label={"Disminuir cantidad de " + ticket.name}
-                          disabled={!quantities[ticket.id]} onClick={() => decrement(ticket.id)}>
-                          <Minus className="h-4 w-4" />
-                        </Button>
-
-                        <span className="w-6 text-center tabular-nums">{quantities[ticket.id] ?? 0}</span>
-
-                        <Button type="button" className="brand-button" size="icon" aria-label={"Aumentar cantidad de " + ticket.name} onClick={() => increment(ticket.id)}>
-                          <Plus className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  )) : (
+                    );
+                  }) : (
                     <div className="space-y-5">
                       <section aria-labelledby="checkout-contact" className="space-y-4 rounded-xl border bg-muted p-4 sm:p-5">
-                        <h3 id="checkout-contact" className="font-semibold">Contacto para tus entradas</h3>
+                        <div className="space-y-1">
+                          <h3 id="checkout-contact" className="font-semibold">Contacto para tus entradas</h3>
+                          <p className="text-sm text-muted-foreground">El correo se usa para enviarte las entradas digitales. El teléfono sirve como contacto sobre tu compra.</p>
+                        </div>
+                        {billingSubmitted && Object.keys(billingErrors).length > 0 && (
+                          <p role="alert" className="text-sm text-destructive">Revisa los campos marcados para continuar.</p>
+                        )}
                         <div className="grid gap-4 sm:grid-cols-2">
-                          <div className="space-y-2"><Label htmlFor="checkout-name">Nombre completo</Label><Input id="checkout-name" value={billing.name} maxLength={150} onChange={e => setBilling({ ...billing, name: e.target.value })} /></div>
-                          <div className="space-y-2"><Label htmlFor="checkout-email">Correo electrónico</Label><Input id="checkout-email" type="email" value={billing.email} maxLength={254} onChange={e => setBilling({ ...billing, email: e.target.value })} /></div>
-                          <div className="space-y-2 sm:col-span-2"><Label htmlFor="checkout-phone">Teléfono WhatsApp</Label><Input id="checkout-phone" type="tel" autoComplete="tel" value={billing.phone} maxLength={30} onChange={e => { phoneEdited.current = true; setBilling({ ...billing, phone: e.target.value }); }} /></div>
+                          <div className="space-y-2">
+                            <Label htmlFor="checkout-name">Nombre completo</Label>
+                            <Input {...billingInputProps("name")} autoComplete="name" maxLength={150} />
+                            {billingFeedback("name")}
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="checkout-email">Correo electrónico</Label>
+                            <Input {...billingInputProps("email")} type="email" autoComplete="email" maxLength={254} />
+                            {billingFeedback("email")}
+                          </div>
+                          <div className="space-y-2 sm:col-span-2">
+                            <Label htmlFor="checkout-phone">Teléfono de contacto</Label>
+                            <Input {...billingInputProps("phone", "checkout-phone-help")} type="tel" autoComplete="tel" maxLength={30} />
+                            <p id="checkout-phone-help" className="text-xs text-muted-foreground">El aviso de confirmación por WhatsApp, cuando esté disponible, es opcional.</p>
+                            {billingFeedback("phone")}
+                          </div>
                         </div>
                       </section>
                       <section aria-labelledby="checkout-billing" className="space-y-4 rounded-xl border bg-muted p-4 sm:p-5">
-                        <h3 id="checkout-billing" className="font-semibold">Datos de facturación</h3>
+                        <div className="space-y-1">
+                          <h3 id="checkout-billing" className="font-semibold">Datos de facturación</h3>
+                          <p className="text-sm text-muted-foreground">Usamos la identificación y el nombre o razón social para emitir la factura de esta compra.</p>
+                        </div>
                         <div className="grid gap-4 sm:grid-cols-2">
                           <div className="space-y-2">
                             <Label htmlFor="checkout-document-type">Tipo de identificación</Label>
-                            <select id="checkout-document-type" value={billing.documentType} onChange={e => setBilling({ ...billing, documentType: e.target.value })} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                            <select id="checkout-document-type" required value={billing.documentType} onChange={event => {
+                              const documentType = event.target.value as DocumentType;
+                              setBilling(previous => ({ ...previous, documentType }));
+                            }} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
                               <option value="cedula">Cédula</option><option value="ruc">RUC</option><option value="passport">Pasaporte</option>
                             </select>
                           </div>
-                          <div className="space-y-2"><Label htmlFor="checkout-document">Número de identificación</Label><Input id="checkout-document" value={billing.documentNumber} maxLength={30} onChange={e => setBilling({ ...billing, documentNumber: e.target.value })} /></div>
-                          <div className="space-y-2"><Label htmlFor="checkout-billing-name">Nombre o razón social</Label><Input id="checkout-billing-name" value={billing.billingName} maxLength={150} onChange={e => setBilling({ ...billing, billingName: e.target.value })} /></div>
-                          <div className="space-y-2"><Label htmlFor="checkout-promoter">Código de promotor (opcional)</Label><Input id="checkout-promoter" value={promoterCode} maxLength={64} onChange={e => setPromoterCode(e.target.value)} placeholder="Ingresa el código" autoComplete="off" />{promoterChecking && <p role="status" className="text-sm text-muted-foreground">Validando código...</p>}{promoter && promoter.code === promoterCode.trim() && <p role="status" className="text-sm text-green-700">Promotor: {promoter.name}</p>}{promoterError && <p role="alert" className="text-sm text-destructive">{promoterError}</p>}{promoterCode && <Button type="button" variant="ghost" size="sm" onClick={() => setPromoterCode("")}>Continuar sin promotor</Button>}</div>
+                          <div className="space-y-2">
+                            <Label htmlFor="checkout-document">Número de identificación</Label>
+                            <Input {...billingInputProps("documentNumber", visibleBillingError("documentNumber") ? undefined : "checkout-document-help")}
+                              inputMode={billing.documentType === "passport" ? "text" : "numeric"} maxLength={30} />
+                            {visibleBillingError("documentNumber") ? billingFeedback("documentNumber") : (
+                              <p id="checkout-document-help" className="text-xs text-muted-foreground">{documentFormat.help}</p>
+                            )}
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="checkout-billing-name">Nombre o razón social</Label>
+                            <Input {...billingInputProps("billingName")} maxLength={150} />
+                            {billingFeedback("billingName")}
+                          </div>
+                          <div className="space-y-2"><Label htmlFor="checkout-promoter">Código de promotor (opcional)</Label><Input id="checkout-promoter" value={promoterCode} maxLength={64} onChange={e => changePromoterCode(e.target.value)} placeholder="Ingresa el código" autoComplete="off" aria-invalid={Boolean(promoterError) || undefined} aria-describedby={promoterError ? "checkout-promoter-error" : undefined} />{promoterChecking && <p role="status" className="text-sm text-muted-foreground">Validando código...</p>}{promoter && promoter.code === promoterCode.trim() && <p role="status" className="text-sm text-green-700">Promotor: {promoter.name}</p>}{promoterError && <p id="checkout-promoter-error" role="alert" className="text-sm text-destructive">{promoterError}</p>}{promoterCode && <Button type="button" variant="ghost" size="sm" onClick={() => changePromoterCode("")}>Continuar sin promotor</Button>}</div>
                         </div>
                       </section>
                       <Button type="button" variant="secondary" className="rounded-full" disabled={isProcessing} onClick={() => setStep("tickets")}>
@@ -865,7 +1088,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                       <section aria-labelledby="checkout-summary" className="space-y-2 rounded-xl border bg-muted p-4 sm:p-5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 id="checkout-summary" className="font-semibold">Resumen de orden</h3>
-                          <span className="text-xs text-muted-foreground">{entryCount} {entryCount === 1 ? "entrada" : "entradas"}</span>
+                          <span className="text-xs text-muted-foreground">{accessCountLabel}</span>
                         </div>
                         <p className="pt-1 text-sm text-neutral-300">{event.title}</p>
                         <p className="text-xs text-muted-foreground">
@@ -894,9 +1117,7 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                             </div>
                           </div>
                         ) : (
-                          <p className="text-sm text-muted-foreground" role="status">
-                            {quoteError ? "No se pudo calcular el resumen." : items.length ? "Calculando resumen..." : "Selecciona tus entradas."}
-                          </p>
+                          quoteStatus
                         )}
                         <p className="flex items-center gap-2 border-t pt-3 text-left text-xs text-muted-foreground">
                           <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-primary" />
@@ -916,9 +1137,10 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
                           {quote ? (
                             <p>{quote.lines.map(line => line.name + " × " + line.quantity).join(" · ")} · IVA incluido</p>
                           ) : (
-                            <p role="status">{quoteError ? "No se pudo calcular el resumen." : "Calculando resumen..."}</p>
+                            quoteStatus
                           )}
                           <p className="first-letter:uppercase">{summaryDate.format(new Date(event.eventDate))}</p>
+                          {hasSelectedTable && <p className="font-medium text-foreground">{accessCountLabel}</p>}
                         </div>
                       </section>
                       <section aria-labelledby="checkout-payment" className="space-y-4 rounded-xl border bg-muted p-4 sm:p-5">
@@ -1010,10 +1232,14 @@ export function PaymentModal({ event, open, onOpenChange, whatsappCheckoutToken 
           )}
         </div>
         <footer className={"flex shrink-0 justify-end border-t bg-neutral-950 px-4 py-3 sm:px-6" + (showCheckoutActionInCard ? " lg:hidden" : "")}>
-          {ticketHref ? (
+          {transferCanceled ? (
+            <Button type="button" className="brand-button rounded-full" onClick={() => onOpenChange(false)}>Volver al evento</Button>
+          ) : transferAttemptId && !transfer ? (
+            recoveryError && <Button type="button" variant="outline" onClick={() => setRecoveryRevision(previous => previous + 1)}>Consultar estado</Button>
+          ) : ticketHref ? (
             <Button asChild className="brand-button h-11 w-full rounded-full sm:w-auto">
               <Link href={ticketHref}>
-                Ver mis entradas
+                Ver mi entrada
               </Link>
             </Button>
           ) : transfer && showTransferProgress ? (

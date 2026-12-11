@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { eventApi } from "@/api/event.api";
 import { TicketGrid, TicketEmpty, Title } from "@/components";
 import { useEvents, useTickets } from "@/hooks";
+import { PendingPurchases } from "./ui/PendingPurchases";
 import { TicketSkeleton } from "./ui/TicketSkeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { normalizeAccessPasses } from "@/utils";
@@ -59,6 +60,7 @@ export default function TicketsPage() {
     return (
       <div className="space-y-4">
         <Title title="Tickets y accesos">{""}</Title>
+        <PendingPurchases />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
           {Array.from({ length: 4 }).map((_, i) => (
             <TicketSkeleton key={i} />
@@ -68,7 +70,13 @@ export default function TicketsPage() {
     );
   }
 
-  if (isError) return <p>Error al cargar los tickets.</p>;
+  if (isError) return (
+    <div className="space-y-4">
+      <Title title="Tickets y accesos">{""}</Title>
+      <PendingPurchases />
+      <p>Error al cargar los tickets.</p>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -78,6 +86,8 @@ export default function TicketsPage() {
           Aqui veras tanto tus entradas pagadas como las asistencias confirmadas para eventos gratuitos.
         </p>
       </div>
+
+      <PendingPurchases />
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4">
 
