@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { isAxiosError } from "axios";
 import { clearCheckoutKey, getCheckoutKey, rememberCheckoutAttempt, type CheckoutKey } from "@/utils/payment-checkout-key";
 import { readCheckoutDraft, updateCheckoutDraft } from "@/utils/checkout-draft";
+import { purchasesHref } from "@/utils/purchase-recovery";
 import { TableTicketDetails } from "@/components/events/TableTicketDetails";
 import { isTableTicket } from "@/utils/table-ticket";
 import { useAuthStore } from "@/store";
@@ -537,7 +538,9 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
         CHECKOUT_CLOSED: "El intento anterior terminó. Vuelve a pulsar el botón para iniciar otro.",
         CHECKOUT_REJECTED: "PayPhone rechazó la solicitud. Puedes volver a intentarlo.",
       };
-      toast.error(messages[code] ?? "No se pudo iniciar el pago. Inténtalo nuevamente.");
+      toast.error(messages[code] ?? "No se pudo iniciar el pago. Inténtalo nuevamente.", code === "CHECKOUT_ALREADY_PENDING"
+        ? { action: { label: "Ver compras pendientes", onClick: () => { onOpenChange(false); router.push(purchasesHref); } } }
+        : undefined);
     } finally {
       setIsProcessing(false);
     }
