@@ -14,8 +14,9 @@ export function getEventLoginHref(event: { id: string; slug: string }, intent: E
   } catch {
     // El destino del login sigue disponible si el navegador bloquea el almacenamiento.
   }
-  const href = getLoginHref(redirectTo ?? `/p/${encodeURIComponent(event.slug)}`);
-  return isPurchase && intent === "JOIN" ? href + "&intent=purchase" : href;
+  const destination = getSafeRedirectPath(redirectTo ?? `/p/${encodeURIComponent(event.slug)}`);
+  if (isPurchase && intent === "JOIN") return `/auth/continuar?redirect=${encodeURIComponent(destination)}`;
+  return getLoginHref(destination);
 }
 
 export function takeEventIntent(eventId: string): PendingIntent | undefined {
