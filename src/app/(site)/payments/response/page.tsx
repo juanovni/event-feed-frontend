@@ -69,6 +69,9 @@ export default function PaymentResponsePage() {
         if (!canConfirm || (isAxiosError(error) && error.response?.status === 404)) throw error;
       }
       if (!canConfirm || (purchase && ["approved", "rejected", "canceled"].includes(purchase.status))) {
+        if (purchase?.method === "PAYPHONE" && ["pending", "awaiting_payment"].includes(purchase.status)) {
+          purchase = (await eventApi.post<RecoverablePurchase>(`${path}/check`, null, { signal })).data;
+        }
         return { purchase, status: purchase?.status ?? "pending", ticketId: purchase?.ticketId };
       }
       try {
@@ -80,6 +83,12 @@ export default function PaymentResponsePage() {
       } catch (error) {
         if (purchase?.status === "expired" && isAxiosError(error) && error.response?.status === 400) {
           return { purchase, status: "expired" as const, ticketId: null };
+        }
+        if (purchase?.method === "PAYPHONE" && ["pending", "awaiting_payment"].includes(purchase.status)) {
+          const checked = (await eventApi.post<RecoverablePurchase>(`${path}/check`, null, { signal })).data;
+          if (["approved", "rejected", "canceled"].includes(checked.status)) {
+            return { purchase: checked, status: checked.status, ticketId: checked.ticketId };
+          }
         }
         throw error;
       }
@@ -109,7 +118,10 @@ export default function PaymentResponsePage() {
     const smartPayHref = purchase?.method === "SMARTPAY" && purchase.event &&
       (status === "awaiting_payment" || status === "review_required") ? purchaseHref(purchase) : null;
     const closed = status === "expired" || status === "canceled" || status === "rejected";
-    const eventHref = closed && purchase?.event ? `/p/${encodeURIComponent(purchase.event.slug)}` : null;
+    const retryPayphone = purchase?.method === "PAYPHONE" && (status === "canceled" || status === "rejected");
+    const eventHref = closed && purchase?.event
+      ? `/p/${encodeURIComponent(purchase.event.slug)}${retryPayphone ? "?checkout=1" : ""}`
+      : null;
     const canRefresh = ["pending", "exited", "error", "awaiting_payment", "review_required"].includes(status);
     return (
       <main className="social-theme flex min-h-dvh items-center justify-center bg-black px-4 py-8 text-white">
@@ -124,7 +136,7 @@ export default function PaymentResponsePage() {
             {status === "login" && <Button asChild className="brand-button min-h-11 rounded-full"><Link href={getLoginHref(`/payments/response${search ?? ""}`)}>Iniciar sesión</Link></Button>}
             {payphoneUrl && <Button asChild className="brand-button min-h-11 rounded-full"><a href={payphoneUrl}>Continuar en PayPhone</a></Button>}
             {smartPayHref && <Button asChild className="brand-button min-h-11 rounded-full"><Link href={smartPayHref}>Ver transferencia</Link></Button>}
-            {eventHref && <Button asChild className="brand-button min-h-11 rounded-full"><Link href={eventHref}>Volver al evento</Link></Button>}
+            {eventHref && <Button asChild className="brand-button min-h-11 rounded-full"><Link href={eventHref}>{retryPayphone ? "Volver a intentar" : "Volver al evento"}</Link></Button>}
             {canRefresh && <Button type="button" variant="outline" className="min-h-11 rounded-full" disabled={payment.isFetching} onClick={() => void payment.refetch()}>Consultar estado</Button>}
             <Button asChild variant="outline" className="min-h-11 rounded-full"><Link href={purchase?.status === "approved" ? "/tickets" : purchasesHref}>Ver mis entradas</Link></Button>
           </div>
