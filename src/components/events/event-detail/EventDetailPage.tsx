@@ -1,5 +1,6 @@
 'use client';
 
+import { isTableTicket } from "@/utils/table-ticket";
 import { getTicketPriceWithTax } from "@/utils/ticket-sale-price";
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
@@ -8,6 +9,7 @@ import { toast } from "sonner";
 import { useSavedEvents } from "@/hooks/event/useSavedEvents";
 import { AttendanceShareButton } from "@/components/events/components/share-button/AttendanceShareButton";
 import { eventApi } from "@/api/event.api";
+import { readCheckoutDraft, updateCheckoutDraft } from "@/utils/checkout-draft";
 import { takeEventIntent } from "@/utils/event-login";
 import { formatEventPlace } from "@/utils/event-location";
 import {
@@ -54,6 +56,7 @@ import {
   useToggleInterest,
 } from "@/hooks";
 import ExpandableText from "@/components/ui/expandable-text/ExpandableText";
+import { TableTicketDetails } from "@/components/events/TableTicketDetails";
 import { EventMediaBlock } from "./EventMediaBlock";
 import SuccessModal from "../components/processing-modal/SuccessModal";
 
@@ -224,18 +227,46 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
   const [assist, setAssist] = useState(event.hasPaid || event.isAttending);
   const [success, setSuccess] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [transferAttemptId, setTransferAttemptId] = useState<string>();
+
+  useEffect(() => {
+    if (!user || archiveDateLabel !== undefined) return;
+    const attemptId = new URLSearchParams(window.location.search).get("transferencia");
+    if (!attemptId || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(attemptId)) return;
+    setTransferAttemptId(attemptId);
+    setShowPaymentModal(true);
+  }, [user, archiveDateLabel, event.id]);
+
+  const openCheckout = useCallback(() => {
+    setShowPaymentModal(true);
+    const url = new URL(window.location.href);
+    url.searchParams.set("checkout", "1");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+
+  const changePaymentModal = (open: boolean) => {
+    setShowPaymentModal(open);
+    if (open) return;
+    setTransferAttemptId(undefined);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("checkout");
+    url.searchParams.delete("transferencia");
+    window.history.replaceState(window.history.state, "", url);
+  };
   const [whatsappOrigin, setWhatsAppOrigin] = useState<{ eventId: string; token: string }>();
   const whatsappCheckoutToken = whatsappOrigin?.eventId === event.id ? whatsappOrigin.token : undefined;
 
   useEffect(() => {
     const url = new URL(window.location.href);
     const token = url.searchParams.get("wa");
-    if (token === null) return;
-    if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
-      setWhatsAppOrigin({ eventId: event.id, token });
+    const incomingToken = token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : undefined;
+    if (incomingToken) updateCheckoutDraft(event.id, { whatsappToken: incomingToken });
+    const restored = incomingToken ?? readCheckoutDraft(event.id)?.whatsappToken;
+    setWhatsAppOrigin(restored ? { eventId: event.id, token: restored } : undefined);
+    if (token !== null) {
+      url.searchParams.delete("wa");
+      window.history.replaceState(window.history.state, "", url);
     }
-    url.searchParams.delete("wa");
-    window.history.replaceState(window.history.state, "", url);
   }, [event.id]);
   const [openUpload, setOpenUpload] = useState(false);
   useEffect(() => {
@@ -270,6 +301,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
       .join(" – ")
     : "";
   const priceLabel = getPriceLabel(event);
+  const eventPlace = formatEventPlace(event);
   const accessUrl = totalCost > 0 ? "/tickets" : `/ticket/${getAttendanceAccessPassId(event.id)}`;
   const eventSummary = [
     event.description?.trim(),
@@ -302,18 +334,24 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
     setAssist(true);
   };
 
+  const loginForCheckout = () => {
+    const redirect = window.location.pathname + window.location.search;
+    requireAuth(undefined, {
+      event, action: "JOIN", isPurchase: true, whatsappCheckoutToken, redirectTo: redirect,
+    });
+  };
+
   const handleAttendance = useCallback(() => {
+    if (totalCost > 0) {
+      openCheckout();
+      return;
+    }
+
     requireAuth(
       async () => {
-        if (totalCost > 0) {
-          setShowPaymentModal(true);
-          return;
-        }
-
         try {
           setIsSubmittingAttendance(true);
           const response = await attendEvent(event.id);
-
           if (response?.attending) {
             setAssist(true);
             setSuccess(true);
@@ -327,22 +365,28 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
       {
         event,
         action: "JOIN",
-        isPurchase: totalCost > 0,
-        whatsappCheckoutToken,
-        redirectTo: typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : `/p/${event.slug}`,
+        redirectTo: window.location.pathname + window.location.search,
       }
     );
-  }, [attendEvent, event, requireAuth, totalCost, whatsappCheckoutToken]);
+  }, [attendEvent, event, openCheckout, requireAuth, totalCost]);
+
+  useEffect(() => {
+    if (isArchive || isEventOwner || isPastEvent) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") === "1" && !params.has("transferencia")) setShowPaymentModal(true);
+  }, [event.id, isArchive, isEventOwner, isPastEvent]);
 
   useEffect(() => {
     if (!user || isArchive) return;
     const pending = takeEventIntent(event.id);
-    const intent = pending?.intent;
-    if (intent === "JOIN" && !isEventOwner && !isConfirmed && !isPastEvent) {
-      if (pending?.whatsappCheckoutToken) {
+    if (!pending) return;
+    const { intent } = pending;
+    if (intent === "JOIN" && !isEventOwner && (!isConfirmed || pending.isPurchase) && !isPastEvent) {
+      if (pending.whatsappCheckoutToken) {
         setWhatsAppOrigin({ eventId: event.id, token: pending.whatsappCheckoutToken });
       }
-      handleAttendance();
+      if (pending.isPurchase) openCheckout();
+      else handleAttendance();
     }
     if (intent === "INTEREST" && !event.isInterested && !isEventOwner) {
       toggleInterest(event.id, {
@@ -355,7 +399,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
         onSuccess: () => toast.success("Evento guardado"),
       });
     }
-  }, [user, isArchive, event.id, event.isInterested, isEventOwner, isConfirmed, isPastEvent, handleAttendance, toggleInterest, setSaved]);
+  }, [user, isArchive, event.id, event.isInterested, isEventOwner, isConfirmed, isPastEvent, handleAttendance, openCheckout, toggleInterest, setSaved]);
 
   const handleOpenAttendees = () => {
     openAttendeesDialog({
@@ -376,7 +420,10 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
         <div className="absolute inset-x-0 top-0 h-72" />
 
         <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-3 sm:gap-8 sm:px-6 sm:py-4 lg:px-8">
-          <header className="space-y-4">
+          <header className="space-y-3">
+            <h1 className="break-words text-2xl font-semibold tracking-tight text-foreground md:hidden">
+              {event.title}
+            </h1>
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:gap-3 sm:text-sm">
               <span className="flex items-center gap-2 rounded-full border border-black/5 bg-white/70 px-3 py-1.5 shadow-sm">
                 <CalendarDays className="h-4 w-4" />
@@ -393,6 +440,15 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                   {event.category}
                 </span>
               )}
+            </div>
+            <div className="space-y-2 md:hidden">
+              {eventPlace && (
+                <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 break-words">{eventPlace}</span>
+                </p>
+              )}
+              {!isArchive && <p className="break-words text-sm font-semibold text-primary">{priceLabel}</p>}
             </div>
           </header>
 
@@ -518,7 +574,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
               <Card className="overflow-hidden rounded-xl border border-black/8 bg-white/92 py-0 shadow-[0_25px_80px_-50px_rgba(15,23,42,0.45)] backdrop-blur-sm">
                 <CardContent className="space-y-5 p-4 sm:space-y-6 sm:p-6">
                   <div className="space-y-4 border-b border-black/6 pb-6">
-                    <div className="space-y-3">
+                    <div className="hidden space-y-3 md:block">
                       <p className="text-xs font-medium uppercase tracking-[0.3em] text-muted-foreground">
                         Evento en TheNextTicket
                       </p>
@@ -556,7 +612,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                     </div>
 
 
-                    <div className="space-y-3 text-sm text-muted-foreground">
+                    <div className="hidden space-y-3 text-sm text-muted-foreground md:block">
                       <div className="flex items-start gap-3">
                         <CalendarDays className="mt-0.5 h-4 w-4 text-foreground" />
                         <div>
@@ -566,7 +622,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                       </div>
                       <div className="flex items-start gap-3">
                         <MapPin className="mt-0.5 h-4 w-4 text-foreground" />
-                        <p>{formatEventPlace(event)}</p>
+                        <p>{eventPlace}</p>
                       </div>
                     </div>
                   </div>
@@ -577,7 +633,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                       <p className="text-xs font-medium uppercase tracking-[0.24em] text-muted-foreground">
                         Acceso
                       </p>
-                      <p className="mt-2 text-lg font-semibold text-foreground">{priceLabel}</p>
+                      <p className="mt-2 hidden text-lg font-semibold text-foreground md:block">{priceLabel}</p>
                       <p className="mt-1 text-sm text-muted-foreground">
                         {isPastEvent
                           ? "Este evento ya finalizó. Puedes revisar sus detalles y la galería publicada."
@@ -589,11 +645,14 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                       {event.eventTicketTypes?.length > 0 && (
                         <div className="mt-4 space-y-3 rounded-2xl border border-black/6 bg-white/80 p-4">
                           {event.eventTicketTypes.map((ticket) => (
-                            <p className="text-sm text-muted-foreground" key={ticket.id}>
-                              <span className="font-medium text-foreground">{ticket.name}</span>
-                              {" · "}{ticket.price > 0 ? `$${currencyFormat(getTicketPriceWithTax(ticket.price))}` : "Gratis"}{" · "}{ticket.quantity} disponibles
-                              {ticket.validUntil ? ` · Válido hasta ${formatDate(new Date(ticket.validUntil))}` : ""}
-                            </p>
+                            <div className="space-y-1" key={ticket.id}>
+                              <p className="break-words text-sm text-muted-foreground">
+                                <span className="font-medium text-foreground">{ticket.name}</span>
+                                {" · "}{ticket.price > 0 ? `$${currencyFormat(getTicketPriceWithTax(ticket.price))}${isTableTicket(ticket) ? " por mesa" : ""}` : "Gratis"}{" · "}{ticket.quantity} disponibles
+                                {ticket.validUntil ? ` · Válido hasta ${formatDate(new Date(ticket.validUntil))}` : ""}
+                              </p>
+                              <TableTicketDetails ticket={ticket} />
+                            </div>
                           ))}
                         </div>
                       )}
@@ -738,7 +797,9 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
         event={event}
         open={showPaymentModal}
         whatsappCheckoutToken={whatsappCheckoutToken}
-        onOpenChange={setShowPaymentModal}
+        transferAttemptId={transferAttemptId}
+        onRequireLogin={loginForCheckout}
+        onOpenChange={changePaymentModal}
         onSuccess={handlePaymentSuccess}
       />}
 

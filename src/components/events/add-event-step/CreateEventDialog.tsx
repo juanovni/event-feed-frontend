@@ -52,6 +52,9 @@ export interface EventFormValues {
     name: string;
     price: number;
     quantity: number;
+    isTable?: boolean;
+    tableCapacity?: number;
+    tableLocation?: string;
   }[];
 }
 
@@ -104,6 +107,9 @@ export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventD
         name: ticket.name,
         price: getTicketPriceWithTax(ticket.price),
         quantity: ticket.quantity,
+        isTable: Boolean(ticket.tableDetails),
+        tableCapacity: ticket.tableDetails?.capacity,
+        tableLocation: ticket.tableDetails?.location ?? "",
       })) ?? []
     },
   });
@@ -117,9 +123,13 @@ export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventD
     const hasPaidTickets = data.tickets.some(ticket => Number(ticket.price) > 0);
     if (smartPayAllowed && hasPaidTickets && paymentAccount && !selectedAccount &&
       !window.confirm("SmartPay requiere una cuenta activa. ¿Enviar el evento a revisión solo con PayPhone?")) return;
-    const tickets = data.tickets.map(ticket => {
-      const price = getTicketSalePrice(ticket.price);
-      return price?.matchesTotal ? { ...ticket, price: price.base } : null;
+    const tickets = data.tickets.map(({ name, quantity, price: enteredPrice, isTable, tableCapacity, tableLocation }) => {
+      const price = getTicketSalePrice(enteredPrice);
+      if (!price?.matchesTotal) return null;
+      return {
+        name, quantity, price: price.base,
+        tableDetails: isTable && tableCapacity ? { capacity: tableCapacity, location: tableLocation?.trim() || null } : undefined,
+      };
     });
     if (tickets.some(ticket => ticket === null)) {
       toast.error("Revisa el precio con IVA de las entradas antes de publicar");

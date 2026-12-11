@@ -1,7 +1,7 @@
 import { getSafeRedirectPath } from "./getSafeRedirectPath";
 
 type EventIntent = "JOIN" | "INTEREST" | "SAVE";
-type PendingIntent = { eventId: string; intent: EventIntent; expiresAt: number; whatsappCheckoutToken?: string };
+type PendingIntent = { eventId: string; intent: EventIntent; expiresAt: number; whatsappCheckoutToken?: string; isPurchase?: boolean };
 const storageKey = "pending-event-intent";
 
 export const getLoginHref = (redirectTo: string) =>
@@ -9,7 +9,7 @@ export const getLoginHref = (redirectTo: string) =>
 
 export function getEventLoginHref(event: { id: string; slug: string }, intent: EventIntent, redirectTo?: string, whatsappCheckoutToken?: string, isPurchase = false) {
   try {
-    const pending: PendingIntent = { eventId: event.id, intent, whatsappCheckoutToken, expiresAt: Date.now() + 15 * 60_000 };
+    const pending: PendingIntent = { eventId: event.id, intent, whatsappCheckoutToken, isPurchase, expiresAt: Date.now() + 15 * 60_000 };
     sessionStorage.setItem(storageKey, JSON.stringify(pending));
   } catch {
     // El destino del login sigue disponible si el navegador bloquea el almacenamiento.

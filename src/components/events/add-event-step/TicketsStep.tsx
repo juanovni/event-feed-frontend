@@ -8,12 +8,13 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CircleHelp, Trash } from "lucide-react";
 import { getTicketPriceWithTax, getTicketSalePrice, ticketTaxRate } from "@/utils/ticket-sale-price";
+import type { EventFormValues } from "./CreateEventDialog";
 import { PayphoneEstimate } from "./PayphoneEstimate";
 
 const formatPrice = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD" });
 
 export function TicketsStep() {
-  const { control, register, watch } = useFormContext();
+  const { control, register, watch, formState: { errors } } = useFormContext<EventFormValues>();
   const [openSupportModal, setOpenSupportModal] = useState(false);
 
   const { fields, append, remove } = useFieldArray({
@@ -58,6 +59,10 @@ export function TicketsStep() {
 
       {fields.map((field, index) => {
         const enteredPrice = watch(`tickets.${index}.price`);
+        const isTable = watch(`tickets.${index}.isTable`);
+        const capacityError = errors.tickets?.[index]?.tableCapacity?.message;
+        const capacityId = `table-capacity-${field.id}`;
+        const locationId = `table-location-${field.id}`;
         const price = getTicketSalePrice(enteredPrice);
         const alternatives = price && !price.matchesTotal
           ? [
@@ -87,6 +92,33 @@ export function TicketsStep() {
               />
             </div>
 
+            <Label className="flex items-center gap-2">
+              <input type="checkbox" className="size-4 accent-primary" {...register(`tickets.${index}.isTable`)} />
+              Esta entrada vende una mesa
+            </Label>
+            {isTable && (
+              <div className="grid gap-4 rounded-xl border bg-muted p-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor={capacityId}>Personas por mesa *</Label>
+                  <Input id={capacityId} type="number" min={1} step={1} aria-invalid={Boolean(capacityError)}
+                    aria-describedby={capacityError ? `${capacityId}-error` : undefined}
+                    {...register(`tickets.${index}.tableCapacity`, {
+                      valueAsNumber: true,
+                      validate: value => !watch(`tickets.${index}.isTable`) ||
+                        (Number.isSafeInteger(value) && Number(value) > 0) || "Ingresa un número entero de personas mayor que cero.",
+                    })} />
+                  {capacityError && <p id={`${capacityId}-error`} role="alert" className="text-sm text-destructive">{capacityError}</p>}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor={locationId}>Ubicación de referencia (opcional)</Label>
+                  <Input id={locationId} maxLength={120} placeholder="Ej. Terraza, sector A" aria-describedby={`${locationId}-help`}
+                    {...register(`tickets.${index}.tableLocation`)} />
+                  <p id={`${locationId}-help`} className="text-xs text-muted-foreground">Si dejas este campo vacío, se mostrará «Sin ubicación de referencia».</p>
+                </div>
+                <p className="text-xs text-muted-foreground sm:col-span-2">Cada mesa vendida genera un acceso QR para el comprador.</p>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor={priceId}>Precio de venta (IVA incluido) *</Label>
@@ -104,7 +136,7 @@ export function TicketsStep() {
                     {price.matchesTotal ? (
                       <>
                         <p>Base {formatPrice.format(price.base)} · IVA ({(ticketTaxRate * 100).toLocaleString("es-EC")} %) {formatPrice.format(price.tax)}</p>
-                        <p className="font-semibold text-foreground">Total por una entrada {formatPrice.format(price.total)}</p>
+                        <p className="font-semibold text-foreground">Total {isTable ? "por mesa" : "por una entrada"} {formatPrice.format(price.total)}</p>
                       </>
                     ) : alternatives && (
                       <p className="text-destructive">
@@ -116,7 +148,7 @@ export function TicketsStep() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor={`ticket-quantity-${field.id}`}>Cantidad disponible *</Label>
+                <Label htmlFor={`ticket-quantity-${field.id}`}>{isTable ? "Mesas disponibles" : "Cantidad disponible"} *</Label>
                 <Input
                   type="number"
                   min="1"
