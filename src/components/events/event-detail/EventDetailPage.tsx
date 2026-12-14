@@ -649,7 +649,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                               <p className="break-words text-sm text-muted-foreground">
                                 <span className="font-medium text-foreground">{ticket.name}</span>
                                 {" · "}{ticket.price > 0 ? `$${currencyFormat(getTicketPriceWithTax(ticket.price))}${isTableTicket(ticket) ? " por mesa" : ""}` : "Gratis"}{" · "}{ticket.quantity} disponibles
-                                {ticket.validUntil ? ` · Válido hasta ${formatDate(new Date(ticket.validUntil))}` : ""}
+                                {ticket.validUntil ? ` · Venta hasta ${formatDate(new Date(ticket.validUntil))}` : ""}
                               </p>
                               <TableTicketDetails ticket={ticket} />
                             </div>

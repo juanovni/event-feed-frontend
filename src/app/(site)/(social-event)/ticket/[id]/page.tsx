@@ -52,7 +52,7 @@ export default function TicketPage({ params }: Props) {
         <AttendanceShareButton key={accessPass.event.id} eventId={accessPass.event.id} label="Compartir mi asistencia" />
       </section>
       <div className="space-y-4">
-        <TicketQRCode ticket={accessPass} />
+        <TicketQRCode key={accessPass.id} ticket={accessPass} />
 
         <TicketInstructions />
       </div>

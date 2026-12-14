@@ -1,0 +1,2 @@
+{"id": "R2", "result": "PASS", "parallelManagersSameReceipt": true, "reversalRows": 1, "concurrentRedemption": "already_redeemed", "passMatchesCommittedOrder": true, "oldReversalAfterNewAdmissionPreservedCurrent": true}
+{"id": "R2", "result": "PASS", "parallelManagersSameReceipt": true, "reversalRows": 1, "concurrentRedemption": "redeemed", "passMatchesCommittedOrder": true, "oldReversalAfterNewAdmissionPreservedCurrent": true}

@@ -1,0 +1,18 @@
+{"database":"tnt_admission_qa","engine":"PostgreSQL 16.14"}
+{"id":"T11","repeat":1,"responses":[{"http":200,"status":"redeemed","ms":28,"redeemedAt":"2026-12-14T20:10:25.975Z"},{"http":200,"status":"already_redeemed","ms":37,"redeemedAt":"2026-12-14T20:10:25.975Z"}],"persistedActor":"Operador-A","rows":[{"actor":"Operador-A","result":"redeemed"},{"actor":"Operador-B","result":"already_redeemed"}]}
+{"id":"T11","repeat":2,"responses":[{"http":200,"status":"redeemed","ms":20,"redeemedAt":"2026-12-14T20:10:26.017Z"},{"http":200,"status":"already_redeemed","ms":24,"redeemedAt":"2026-12-14T20:10:26.017Z"}],"persistedActor":"Operador-A","rows":[{"actor":"Operador-A","result":"redeemed"},{"actor":"Operador-B","result":"already_redeemed"}]}
+{"id":"T11","repeat":3,"responses":[{"http":200,"status":"redeemed","ms":19,"redeemedAt":"2026-12-14T20:10:26.049Z"},{"http":200,"status":"already_redeemed","ms":22,"redeemedAt":"2026-12-14T20:10:26.049Z"}],"persistedActor":"Operador-A","rows":[{"actor":"Operador-A","result":"redeemed"},{"actor":"Operador-B","result":"already_redeemed"}]}
+{"id":"T11","repeat":4,"responses":[{"http":200,"status":"redeemed","ms":21,"redeemedAt":"2026-12-14T20:10:26.081Z"},{"http":200,"status":"already_redeemed","ms":25,"redeemedAt":"2026-12-14T20:10:26.081Z"}],"persistedActor":"Operador-A","rows":[{"actor":"Operador-A","result":"redeemed"},{"actor":"Operador-B","result":"already_redeemed"}]}
+{"id":"T11","repeat":5,"responses":[{"http":200,"status":"redeemed","ms":19,"redeemedAt":"2026-12-14T20:10:26.111Z"},{"http":200,"status":"already_redeemed","ms":24,"redeemedAt":"2026-12-14T20:10:26.111Z"}],"persistedActor":"Operador-A","rows":[{"actor":"Operador-A","result":"redeemed"},{"actor":"Operador-B","result":"already_redeemed"}]}
+{"id":"T12","upstream":{"http":200,"status":"redeemed"},"client":"sin respuesta HTTP","clientError":"UND_ERR_SOCKET","beforeRetry":{"actor":"Operador-A","redeemedAt":"2026-12-14T20:10:26.156Z"},"retry":{"http":200,"status":"already_redeemed","ms":16,"redeemedAt":"2026-12-14T20:10:26.156Z"},"rows":2}
+{"browser":"Chromium 160.0.8195.19","method":"manual, sin cámara"}
+{"id":"T11","layer":"browser","viewports":["390x844","1440x900"],"responses":[{"http":200,"status":"already_redeemed"},{"http":200,"status":"redeemed"}],"rows":2}
+{"id":"T12","layer":"browser","view":"No se pudo validar la entrada.","retry":"Entrada ya canjeada con fecha","upstream":{"http":200,"status":"redeemed"}}
+{"id":"T10","layer":"browser","scenario":"historial tardío","result":"FAIL","selected":"qa-puerta-b","visible":"historial de qa-puerta-a"}
+{"id":"T12","layer":"browser","scenario":"solo falla GET de historial","result":"FAIL","view":["Entrada válida y canjeada.","No se pudo validar la entrada."]}
+{"id":"T13","layer":"browser","result":"FAIL","view":"No se pudo validar la entrada.","eventStaysSelected":true,"persisted":false}
+{"id":"T14","layer":"browser","scenario":"slow","successBeforeConfirmation":false,"view":"Botón habilitado durante la espera; éxito tras confirmar"}
+{"id":"T14","layer":"browser","scenario":"disconnect","successBeforeConfirmation":false,"view":"No se pudo validar la entrada."}
+{"id":"T14","layer":"browser","scenario":"server","successBeforeConfirmation":false,"view":"No se pudo validar la entrada."}
+{"id":"T14","layer":"browser","scenario":"expired","successBeforeConfirmation":false,"view":"No se pudo validar la entrada."}
+{"id":"T14","layer":"browser","scenario":"reload","selectionReset":true,"previousRedemptionRetained":true}
