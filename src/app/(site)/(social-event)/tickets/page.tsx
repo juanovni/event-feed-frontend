@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { eventApi } from "@/api/event.api";
 import { TicketGrid, TicketEmpty, Title } from "@/components";
 import { useEvents, useTickets } from "@/hooks";
+import { useAuthStore } from "@/store";
 import { PendingPurchases } from "./ui/PendingPurchases";
 import { TicketSkeleton } from "./ui/TicketSkeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,12 +13,14 @@ import { normalizeAccessPasses } from "@/utils";
 import FilterCarousel from "@/components/ui/filter-carousel/FilterCarousel";
 
 export default function TicketsPage() {
+  const userId = useAuthStore(state => state.user?.id);
   const { data: tickets = [], isLoading: isLoadingTickets, isError: isErrorTickets } = useTickets();
   const { data: redemptionCounts = {}, isLoading: isLoadingRedemptions, isError: isErrorRedemptions } = useQuery({
-    queryKey: ["admission-redemption-status"],
+    queryKey: ["admission-redemption-status", userId],
+    refetchOnMount: "always",
     queryFn: async () => (await eventApi.get<Record<string, number>>("/admission/redemption-status")).data,
     refetchOnWindowFocus: true,
-    refetchInterval: 30000,
+    refetchInterval: 10000,
   });
   const { data: events = [], isLoading: isLoadingEvents, isError: isErrorEvents } = useEvents();
 
@@ -104,7 +107,7 @@ export default function TicketsPage() {
 
         <div className="flex justify-end pt-4 sm:pt-0">
           <Select value={sortOrder} onValueChange={setSortOrder}>
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger aria-label="Ordenar entradas" className="min-h-11 w-[180px]">
               <SelectValue placeholder="Ordenar por" />
             </SelectTrigger>
             <SelectContent>

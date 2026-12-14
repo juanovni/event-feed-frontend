@@ -43,10 +43,12 @@ export default function FilterCarousel({ options, value, onChange }: Props) {
       {options.map((option) => (
         <SwiperSlide key={option.value} className="!w-auto px-1 py-1">
           <Button
+            type="button"
+            aria-pressed={value === option.value}
             onClick={() => onChange(option.value)}
             variant={value === option.value ? "default" : "outline"}
             className={cn(
-              "rounded-full text-sm px-4 py-2 px-4 py-2 whitespace-nowrap transition-all",
+              "min-h-11 rounded-full px-4 py-2 text-sm whitespace-nowrap transition-all",
               value === option.value && "shadow-md scale-105"
             )}
           >
