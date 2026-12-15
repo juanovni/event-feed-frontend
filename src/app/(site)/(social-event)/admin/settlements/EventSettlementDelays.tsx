@@ -5,6 +5,7 @@ import { eventApi } from "@/api/event.api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { SmartPayFeeCuts } from "../../sales/SmartPayFeeCuts";
 import { OrganizerSettlementReview } from "./OrganizerSettlementReview";
 
 type EventRow = { id: string; title: string; eventDate: string; endDate: string | null; settlementDelayDays: number | null; user: { name: string | null; username: string }; availability: { status: "unconfigured" | "waiting" | "available"; availableAt: string | null } };
@@ -49,7 +50,7 @@ function DevelopmentEventDates({ event, reload }: { event: EventRow; reload: () 
   </details>;
 }
 
-export function EventSettlementDelays() {
+export function EventSettlementDelays({ reconciliationRevision }: { reconciliationRevision: number }) {
   const [events, setEvents] = useState<EventRow[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState(false);
@@ -80,7 +81,8 @@ export function EventSettlementDelays() {
       <p className="text-sm text-muted-foreground">Finaliza: {event.endDate ? new Date(event.endDate).toLocaleString("es-EC") : "Sin fecha de finalización"}. {event.availability.availableAt ? `${event.availability.status === "available" ? "Disponible para revisión desde" : "Pendiente de revisión hasta"}: ${new Date(event.availability.availableAt).toLocaleString("es-EC")}` : "Fecha de revisión no configurada."}</p>
       <div className="flex flex-wrap items-end gap-2"><label className="text-sm">Días calendario<Input className="mt-1 w-32" type="number" min="0" max="3650" step="1" value={values[event.id] ?? ""} onChange={e => setValues({ ...values, [event.id]: e.target.value })} /></label><Button type="button" disabled={busy !== null} onClick={() => save(event)}>Guardar plazo</Button></div>
       {process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ENABLE_DEV_SETTLEMENT_TESTS === "true" && <DevelopmentEventDates key={`${event.id}-${event.eventDate}-${event.endDate}`} event={event} reload={load} />}
-      <details><summary className="cursor-pointer text-sm font-medium">Revisar liquidación y pago</summary><OrganizerSettlementReview eventId={event.id} /></details>
+      <SmartPayFeeCuts eventId={event.id} admin />
+      <details><summary className="cursor-pointer text-sm font-medium">Revisar liquidación y pago</summary><OrganizerSettlementReview eventId={event.id} reconciliationRevision={reconciliationRevision} /></details>
     </div>)}
   </section>;
 }

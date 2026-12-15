@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { PayphoneReconciliation } from "./PayphoneReconciliation";
 import { EventSettlementDelays } from "./EventSettlementDelays";
 
 type Rates = {
@@ -24,6 +25,10 @@ type Sale = {
   commissionTaxCents: number;
   estimatedProcessingCents: number;
   actualProcessingCents: number | null;
+  processingDifferencePending?: boolean;
+  paymentAttemptId?: string | null;
+  processingReportReference?: string | null;
+  processingAdjustmentReason?: string | null;
   currency: string;
 };
 
@@ -42,7 +47,7 @@ type OrganizerSummary = {
 const labels: Record<keyof Rates, string> = {
   commissionRate: "Comisión de TheNextTicket",
   commissionTaxRate: "IVA de la comisión",
-  processingRate: "Tarifa estimada de PayPhone",
+  processingRate: "Tarifa de PayPhone",
   processingTaxRate: "IVA de la tarifa de PayPhone",
 };
 
@@ -52,13 +57,13 @@ function money(cents: number, currency: string) {
 
 export default function SettlementAdminPage() {
   const user = useAuthStore(state => state.user);
+  const [reconciliationRevision, setReconciliationRevision] = useState(0);
   const [rates, setRates] = useState<Rates | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [sales, setSales] = useState<Sale[]>([]);
   const [summary, setSummary] = useState<OrganizerSummary[]>([]);
   const [legacyCount, setLegacyCount] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [fees, setFees] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -105,24 +110,6 @@ export default function SettlementAdminPage() {
     }
   };
 
-  const saveFee = async (sale: Sale) => {
-    const text = fees[sale.id]?.trim() ?? "";
-    if (!/^\d+(?:\.\d{1,2})?$/.test(text)) {
-      toast.error("Ingresa un importe válido con hasta dos decimales.");
-      return;
-    }
-    setBusy(true);
-    try {
-      await eventApi.patch(`/settlements/${sale.id}/processing-fee`, { actualProcessingCents: Math.round(Number(text) * 100) });
-      toast.success("Costo registrado.");
-      await load();
-    } catch {
-      toast.error("No se pudo registrar el costo.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (user?.role !== "admin") return <main className="p-8">Acceso reservado para administradores.</main>;
 
   return (
@@ -151,7 +138,8 @@ export default function SettlementAdminPage() {
           </form>
         )}
       </section>
-      <EventSettlementDelays />
+      <EventSettlementDelays reconciliationRevision={reconciliationRevision} />
+      <PayphoneReconciliation onUpdated={async () => { setReconciliationRevision(previous => previous + 1); await load(); }} />
       <section className="rounded-2xl border bg-card p-6 space-y-4">
         <div>
           <h2 className="text-lg font-semibold">Resumen por organizador</h2>
@@ -170,7 +158,7 @@ export default function SettlementAdminPage() {
                 <div className="flex justify-between gap-3 border-t pt-2 font-semibold"><dt>Liquidación calculada</dt><dd>{money(item.estimatedPayoutCents, item.currency)}</dd></div>
               </dl>
               <p className="text-xs text-muted-foreground">
-                {item.pendingFees > 0 ? `${item.pendingFees} venta(s) usan costo estimado de PayPhone.` : "Costos de PayPhone conciliados."}
+                {item.pendingFees > 0 ? `${item.pendingFees} venta(s) con costo de PayPhone pendiente de conciliar.` : "Costos de PayPhone conciliados."}
                 {" "}La comisión mostrada es ingreso bruto, antes de otros gastos.
               </p>
             </div>
@@ -190,13 +178,12 @@ export default function SettlementAdminPage() {
               <div className="grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">
                 <p>Comisión: {money(sale.commissionCents, sale.currency)}</p>
                 <p>IVA de comisión: {money(sale.commissionTaxCents, sale.currency)}</p>
-                <p>PayPhone estimado: {money(sale.estimatedProcessingCents, sale.currency)}</p>
-                <p>PayPhone conciliado: {sale.actualProcessingCents === null ? "Pendiente" : money(sale.actualProcessingCents, sale.currency)}</p>
+                <p>PayPhone calculado: {money(sale.estimatedProcessingCents, sale.currency)}</p>
+                <p>PayPhone conciliado: {sale.processingDifferencePending ? "Diferencia pendiente" : sale.actualProcessingCents === null ? "Pendiente" : money(sale.actualProcessingCents, sale.currency)}</p>
               </div>
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="space-y-1 text-sm"><span>Costo real de PayPhone ({sale.currency})</span><Input inputMode="decimal" placeholder="0.00" value={fees[sale.id] ?? ""} onChange={event => setFees({ ...fees, [sale.id]: event.target.value })} /></label>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => saveFee(sale)}>Registrar costo</Button>
-              </div>
+              {sale.paymentAttemptId && <p className="break-all text-sm text-muted-foreground">Intento de pago: {sale.paymentAttemptId}</p>}
+              {sale.processingReportReference && <p className="break-words text-sm text-muted-foreground">Reporte: {sale.processingReportReference}</p>}
+              {sale.processingAdjustmentReason && <p className="break-words text-sm text-muted-foreground">Ajuste: {sale.processingAdjustmentReason}</p>}
             </div>
           ))}
         </div>

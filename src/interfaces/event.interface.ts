@@ -7,6 +7,7 @@ export interface TableTicketMetadata {
 }
 
 export interface EventTicketType {
+  publicPriceCents?: number | null;
   id: string;
   name: string;
   price: number;

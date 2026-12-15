@@ -1,5 +1,6 @@
 "use client";
 
+import { UnifiedEventPrice } from "./UnifiedEventPrice";
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -105,6 +106,7 @@ export default function MyEventsPage() {
             </section>
           )}
           {event.publicationStatus === "awaiting_organizer" && <ProposedCommission event={event} />}
+          {event.publicationStatus === "published" && event.eventTicketTypes.some(ticket => ticket.price > 0) && <UnifiedEventPrice eventId={event.id} />}
           {event.publicationStatus === "published" && (
             <>
               {event.platformCommissionType && event.platformCommissionValue !== null && (

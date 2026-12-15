@@ -1,7 +1,7 @@
 'use client';
 
 import { isTableTicket } from "@/utils/table-ticket";
-import { getTicketPriceWithTax } from "@/utils/ticket-sale-price";
+import { getPublicTicketPrice } from "@/utils/ticket-sale-price";
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -73,11 +73,11 @@ const getPriceLabel = (event: Event) => {
   }
 
   if (event.eventTicketTypes.length === 1) {
-    return `${event.eventTicketTypes[0].name} - $${currencyFormat(getTicketPriceWithTax(event.eventTicketTypes[0].price))} ${event.currency} · IVA incluido`;
+    return `${event.eventTicketTypes[0].name} - $${currencyFormat(getPublicTicketPrice(event.eventTicketTypes[0]))} ${event.currency} · IVA incluido`;
   }
 
-  const cheapestTicket = Math.min(...event.eventTicketTypes.map((ticket) => ticket.price));
-  return `Tickets desde $${currencyFormat(getTicketPriceWithTax(cheapestTicket))} ${event.currency} · IVA incluido`;
+  const cheapestTicket = Math.min(...event.eventTicketTypes.map(getPublicTicketPrice));
+  return `Tickets desde $${currencyFormat(cheapestTicket)} ${event.currency} · IVA incluido`;
 };
 
 function EventLocationSection({ event }: { event: Event }) {
@@ -293,7 +293,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
   const isPastEvent = isArchive || new Date(event.eventDate).getTime() < Date.now();
   const showMobilePurchase = totalCost > 0 && !isEventOwner && !isConfirmed && !isPastEvent;
   const ticketPrices = showMobilePurchase
-    ? event.eventTicketTypes.map(ticket => getTicketPriceWithTax(ticket.price))
+    ? event.eventTicketTypes.map(ticket => getPublicTicketPrice(ticket))
     : [];
   const mobilePurchasePrice = showMobilePurchase
     ? [...new Set([Math.min(...ticketPrices), Math.max(...ticketPrices)])]
@@ -648,7 +648,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                             <div className="space-y-1" key={ticket.id}>
                               <p className="break-words text-sm text-muted-foreground">
                                 <span className="font-medium text-foreground">{ticket.name}</span>
-                                {" · "}{ticket.price > 0 ? `$${currencyFormat(getTicketPriceWithTax(ticket.price))}${isTableTicket(ticket) ? " por mesa" : ""}` : "Gratis"}{" · "}{ticket.quantity} disponibles
+                                {" · "}{ticket.price > 0 ? `$${currencyFormat(getPublicTicketPrice(ticket))}${isTableTicket(ticket) ? " por mesa" : ""}` : "Gratis"}{" · "}{ticket.quantity} disponibles
                                 {ticket.validUntil ? ` · Venta hasta ${formatDate(new Date(ticket.validUntil))}` : ""}
                               </p>
                               <TableTicketDetails ticket={ticket} />

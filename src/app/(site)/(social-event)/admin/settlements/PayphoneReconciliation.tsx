@@ -1,0 +1,156 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { isAxiosError } from "axios";
+import { eventApi } from "@/api/event.api";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+type EventOption = { id: string; title: string; user: { username: string } | null };
+type Entry = { transactionId: string; actualProcessingCents: number };
+type Result = Entry & (
+  { status: "reconciled" | "already_reconciled" | "not_found" } |
+  { status: "difference"; settlementId: string; expectedProcessingCents: number; reportReference: string }
+);
+type Batch = { reference: string; currency: string; results: Result[] };
+
+const labels = {
+  reconciled: "Conciliada",
+  already_reconciled: "Ya conciliada",
+  not_found: "Fuera del corte o sin coincidencia",
+  difference: "Diferencia",
+} as const;
+
+function parseReport(report: string): Entry[] {
+  const lines = report.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (!lines.length || lines.length > 500) throw new Error("Pega entre 1 y 500 transacciones por lote.");
+  const references = new Set<string>();
+  return lines.map((line, index) => {
+    const [id, amount, extra] = line.split(/[\t;]/).map(value => value.trim());
+    if (extra !== undefined || !id || id.length > 120 || !/^\d{1,8}(?:[.,]\d{1,2})?$/.test(amount ?? "")) {
+      throw new Error(`Revisa la fila ${index + 1}. Usa ID de transacción y costo total separados por tabulador o punto y coma.`);
+    }
+    if (references.has(id)) throw new Error(`La transacción de la fila ${index + 1} está repetida.`);
+    references.add(id);
+    const [whole, fraction = ""] = amount.replace(",", ".").split(".");
+    return { transactionId: id, actualProcessingCents: Number(whole) * 100 + Number(fraction.padEnd(2, "0")) };
+  });
+}
+
+const money = (amount: number, currency: string) =>
+  new Intl.NumberFormat("es-EC", { style: "currency", currency }).format(amount / 100);
+
+function errorMessage(error: unknown, fallback: string) {
+  return isAxiosError<{ message?: string }>(error) ? error.response?.data?.message ?? fallback : error instanceof Error ? error.message : fallback;
+}
+
+export function PayphoneReconciliation({ onUpdated }: { onUpdated: () => Promise<void> }) {
+  const [events, setEvents] = useState<EventOption[]>([]);
+  const [eventId, setEventId] = useState("");
+  const [batch, setBatch] = useState<Batch>();
+  const [adjustment, setAdjustment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    eventApi.get<EventOption[]>("/settlements/admin/events", { signal: controller.signal })
+      .then(({ data }) => setEvents(data))
+      .catch(() => { if (!controller.signal.aborted) setError("No se pudieron cargar los eventos."); });
+    return () => controller.abort();
+  }, []);
+
+  async function reconcile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !eventId) return;
+    const form = new FormData(event.currentTarget);
+    const currency = String(form.get("currency")).trim().toUpperCase();
+    const reference = String(form.get("reference")).trim();
+    setError("");
+    setBusy(true);
+    try {
+      const entries = parseReport(String(form.get("report")));
+      const { data } = await eventApi.post<Result[]>(`/settlements/admin/events/${encodeURIComponent(eventId)}/settlements/${encodeURIComponent(currency)}/payphone-reconciliation`, { reference, entries });
+      setBatch({ reference, currency, results: data });
+      setAdjustment("");
+      await onUpdated();
+    } catch (cause) {
+      setError(errorMessage(cause, "No se pudo conciliar el reporte."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveDifference(event: React.FormEvent<HTMLFormElement>, row: Extract<Result, { status: "difference" }>) {
+    event.preventDefault();
+    if (!batch || busy) return;
+    const reason = String(new FormData(event.currentTarget).get("reason")).trim();
+    if (!reason) return;
+    setError("");
+    setBusy(true);
+    try {
+      await eventApi.patch(`/settlements/admin/sales/${encodeURIComponent(row.settlementId)}/processing-fee`, {
+        actualProcessingCents: row.actualProcessingCents, expectedProcessingCents: row.expectedProcessingCents,
+        reference: row.reportReference, reason,
+      });
+      setBatch({ ...batch, results: batch.results.map(item => item.transactionId === row.transactionId ? { ...item, status: "reconciled" } : item) });
+      setAdjustment("");
+      await onUpdated();
+    } catch (cause) {
+      setError(errorMessage(cause, "No se pudo registrar el ajuste."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="space-y-4 rounded-2xl border bg-card p-6" aria-labelledby="payphone-batch-heading">
+    <div>
+      <h2 id="payphone-batch-heading" className="text-lg font-semibold">Conciliación por lote de PayPhone</h2>
+      <p className="text-sm text-muted-foreground">Pega las transacciones del reporte de PayPhone. Se concilian las coincidencias y se muestran las diferencias para revisión.</p>
+    </div>
+    <form onSubmit={reconcile} className="space-y-4">
+      <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-sm">Evento
+          <select required value={eventId} onChange={event => { setEventId(event.target.value); setBatch(undefined); setAdjustment(""); }}
+            className="min-h-9 rounded-md border border-input bg-background px-3 focus-visible:outline-2 focus-visible:outline-ring">
+            <option value="">Selecciona un evento</option>
+            {events.map(event => <option key={event.id} value={event.id}>{event.title}{event.user ? ` · @${event.user.username}` : ""}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">Moneda<Input name="currency" defaultValue="USD" required maxLength={3} pattern="[A-Za-z]{3}" /></label>
+        <label className="grid gap-1 text-sm sm:col-span-2">Referencia del reporte<Input name="reference" required maxLength={120} /></label>
+        <label className="grid gap-1 text-sm sm:col-span-2">
+          Transacciones y costos
+          <textarea name="report" required maxLength={75000} rows={5} placeholder="123456;0,13" aria-describedby="payphone-report-format"
+            className="brand-scrollbar rounded-md border border-input bg-background p-3 font-mono focus-visible:outline-2 focus-visible:outline-ring" />
+          <span id="payphone-report-format" className="text-muted-foreground">Una fila por venta, sin encabezado: ID de transacción y costo total de PayPhone incluido el IVA. Separa las columnas con tabulador o punto y coma.</span>
+        </label>
+      </fieldset>
+      <Button type="submit" className="brand-button brand-button-motion" disabled={busy || !eventId}>Conciliar coincidencias</Button>
+    </form>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {batch && <div className="space-y-3">
+      <p role="status" className="text-sm">Reporte {batch.reference} · {batch.results.filter(row => row.status === "reconciled").length} conciliadas en este lote</p>
+      <ul className="brand-scrollbar max-h-96 space-y-2 overflow-y-auto">
+        {batch.results.map(row => <li key={row.transactionId} className="space-y-2 rounded-lg border p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="break-all font-mono">{row.transactionId}</span>
+            <Badge variant="outline">{labels[row.status]}</Badge>
+            <span>Reporte: {money(row.actualProcessingCents, batch.currency)}</span>
+          </div>
+          {row.status === "difference" && <>
+            <p>Reporte {row.reportReference} · Costo registrado o calculado: {money(row.expectedProcessingCents, batch.currency)}</p>
+            {adjustment === row.transactionId ? <form className="space-y-2" onSubmit={event => void saveDifference(event, row)}>
+              <label className="grid gap-1">Motivo del ajuste<Input name="reason" required maxLength={500} disabled={busy} /></label>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" variant="outline" disabled={busy}>Confirmar costo del reporte</Button>
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => setAdjustment("")}>Cancelar</Button>
+              </div>
+            </form> : <Button type="button" variant="outline" disabled={busy} onClick={() => setAdjustment(row.transactionId)}>Ajustar diferencia</Button>}
+          </>}
+        </li>)}
+      </ul>
+    </div>}
+  </section>;
+}
