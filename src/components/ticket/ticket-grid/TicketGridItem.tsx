@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Calendar, Clock, CreditCard, MapPin, DollarSign, CheckCircle, Ticket as TickeIcon, Clock3 } from "lucide-react";
+import { Calendar, Clock, CreditCard, MapPin, DollarSign } from "lucide-react";
 import { AccessPass } from "@/interfaces";
 import { currencyFormat, formatDate, formatTime, getTicketStatus } from "@/utils";
 import { Card, CardContent } from "@/components/ui/card";
@@ -16,27 +16,11 @@ export const TicketGridItem = ({ ticket }: Props) => {
   const status = getTicketStatus(ticket);
   const isAttendancePass = ticket.source === "attendance";
 
-  const statusConfig = {
-    redeemed: {
-      label: "Canjeado",
-      color: "bg-green-50 text-green-800 border-green-200",
-      icon: <CheckCircle className="w-4 h-4 text-green-600" />,
-    },
-    partial: {
-      label: "Parcialmente canjeado",
-      color: "bg-amber-50 text-amber-800 border-amber-200",
-      icon: <Clock3 className="w-4 h-4 text-amber-600" />,
-    },
-    pending: {
-      label: "Por canjear",
-      color: "bg-yellow-50 text-yellow-800 border-yellow-200",
-      icon: <TickeIcon className="w-4 h-4 text-yellow-600" />,
-    },
-    upcoming: {
-      label: "Próximo",
-      color: "bg-blue-50 text-blue-800 border-blue-200",
-      icon: <Clock3 className="w-4 h-4 text-blue-600" />,
-    },
+  const statusLabel = {
+    redeemed: "Canjeado",
+    partial: "Parcialmente canjeado",
+    pending: "Por canjear",
+    upcoming: "Próximo",
   }[status];
 
   return (
@@ -55,26 +39,15 @@ export const TicketGridItem = ({ ticket }: Props) => {
           <div className="absolute bottom-4 left-4 right-4">
             <h3 className="line-clamp-2 w-fit rounded-sm bg-black/80 px-2 text-xl font-bold text-white">{ticket.event.title}</h3>
           </div>
-
-          <div className="absolute top-3 right-3 flex items-center gap-1">
-            <Badge className={`${statusConfig.color} border px-2 py-1 text-xs font-medium`}>
-              <div className="flex items-center gap-1">
-                {statusConfig.icon}
-                <span>{statusConfig.label}</span>
-              </div>
-            </Badge>
-          </div>
-
         </div>
 
         <CardContent className="text-sm p-4 space-y-2">
-          {isAttendancePass && (
-            <Badge variant="outline" className="w-fit border-emerald-200 bg-emerald-50 text-emerald-700">
-              Acceso confirmado
-            </Badge>
-          )}
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="outline">{statusLabel}</Badge>
+            {isAttendancePass && <Badge variant="outline">Acceso confirmado</Badge>}
+          </div>
 
-          <div className="flex items-center gap-2 text-smtext-muted-foreground">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <MapPin className="size-5 shrink-0 text-primary" />
             <span className="font-medium">{ticket.event.location}</span>
           </div>

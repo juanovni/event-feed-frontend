@@ -2,12 +2,13 @@
 
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy, Download, Mail, MapPin, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy, Download, MapPin, X } from "lucide-react";
 import QRCode from "react-qr-code";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AttendanceShareButton } from "@/components/events/components/share-button/AttendanceShareButton";
 import { eventApi } from "@/api/event.api";
 import { AccessPass } from "@/interfaces";
 import { admissionStatusLabels, formatAdmissionTime } from "@/utils/admission-time";
@@ -141,7 +142,6 @@ export const TicketQRCode = ({ ticket }: { ticket: AccessPass }) => {
   }
 
   const eventDate = new Date(ticket.event.eventDate);
-  const eventLink = typeof window === "undefined" ? "" : `${window.location.origin}/p/${ticket.event.slug || ""}`;
   const copyCode = async () => {
     if (!selected || !canPresent) return;
     try { await navigator.clipboard.writeText(selected.token); setMessage("Código copiado."); }
@@ -162,8 +162,8 @@ export const TicketQRCode = ({ ticket }: { ticket: AccessPass }) => {
         </div>}
       </section>
       <Card className="relative"><span aria-hidden="true" className="pointer-events-none absolute -left-px top-1/2 z-10 h-6 w-3 -translate-y-1/2 rounded-r-full border border-l-0 border-gray-200 bg-gray-50" /><span aria-hidden="true" className="pointer-events-none absolute -right-px top-1/2 z-10 h-6 w-3 -translate-y-1/2 rounded-l-full border border-r-0 border-gray-200 bg-gray-50" /><CardContent className="space-y-4 p-0">
-        {selected && <div className="grid overflow-hidden md:grid-cols-2">
-          <div className="border-b border-dashed p-6 md:border-b-0 md:border-r">
+        <div className={selected ? "grid overflow-hidden md:grid-cols-2" : "overflow-hidden"}>
+          {selected && <div className="border-b border-dashed p-6 md:border-b-0 md:border-r">
             <Badge variant="outline" className="gap-1.5 px-2.5 py-1 uppercase [&>svg]:size-4">
               <CircleCheck aria-hidden="true" />
               {selected.redeemedAt ? "Canjeada" : isError ? "Estado sin confirmar" : statusLabel ?? "Activa"}
@@ -189,9 +189,23 @@ export const TicketQRCode = ({ ticket }: { ticket: AccessPass }) => {
               <p className="mt-3 break-all text-center font-mono text-xs text-muted-foreground">{selected.token}</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2"><Button type="button" variant="outline" onClick={() => void copyCode()}><Copy className="size-4" /> Copiar código</Button><Button type="button" variant="outline" onClick={() => void downloadPass(selected, selectedIndex)}><Download className="size-4" /> Descargar entrada</Button></div>
             </>}
+          </div>}
+          <div className="space-y-5 p-6">
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Detalle del evento</p>
+            <h2 className="text-xl font-semibold">{ticket.event.title}</h2>
+            <div className="space-y-4 text-sm">
+              <p className="flex gap-3"><CalendarDays className="size-5 shrink-0" />{eventDate.toLocaleDateString("es-EC", { dateStyle: "full" })}</p>
+              <p className="flex gap-3"><Clock className="size-5 shrink-0" />{eventDate.toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" })}</p>
+              <p className="flex gap-3"><MapPin className="size-5 shrink-0" />{ticket.event.location}</p>
+            </div>
+            <div className="space-y-2 border-t pt-4 text-center">
+              <div className="mx-auto max-w-xs">
+                <AttendanceShareButton eventId={ticket.event.id} label="Compartir mi asistencia" />
+              </div>
+              <p className="text-sm text-muted-foreground">Comparte tu plan con una tarjeta del evento.</p>
+            </div>
           </div>
-          <div className="space-y-5 p-6"><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Detalle del evento</p><h2 className="text-xl font-semibold">{ticket.event.title}</h2><div className="space-y-4 text-sm"><p className="flex gap-3"><CalendarDays className="size-5 shrink-0" />{eventDate.toLocaleDateString("es-EC", { dateStyle: "full" })}</p><p className="flex gap-3"><Clock className="size-5 shrink-0" />{eventDate.toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" })}</p><p className="flex gap-3"><MapPin className="size-5 shrink-0" />{ticket.event.location}</p></div><div className="flex flex-wrap gap-2 border-t pt-5"><Button asChild variant="outline"><a href={`mailto:?subject=${encodeURIComponent(ticket.event.title)}&body=${encodeURIComponent(`Mira este evento: ${eventLink}`)}`}><Mail className="size-4" /> Enviar evento por correo</a></Button></div><p className="text-xs text-muted-foreground">Se envía el enlace del evento, no tu entrada ni su código QR.</p></div>
-        </div>}
+        </div>
         {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
         {passes?.length === 0 && <p>No hay accesos disponibles para esta compra.</p>}
       </CardContent>

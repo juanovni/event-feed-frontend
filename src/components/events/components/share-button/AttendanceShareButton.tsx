@@ -172,7 +172,7 @@ export function AttendanceShareButton({ eventId, label = "Compartir mi plan" }: 
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" className="brand-button min-h-12 w-full rounded-full font-bold" onClick={() => setOpen(true)}>
+      <Button type="button" className="brand-button brand-button-motion min-h-12 w-full rounded-full font-bold" onClick={() => setOpen(true)}>
         <Share2 className="size-4" aria-hidden="true" /> {label}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
