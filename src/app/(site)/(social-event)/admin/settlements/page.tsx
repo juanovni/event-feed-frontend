@@ -1,19 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { eventApi } from "@/api/event.api";
-import { useAuthStore } from "@/store";
+import { Banknote, Copy, Percent, Receipt, Search, Wallet } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { toast } from "sonner";
+import { eventApi } from "@/api/event.api";
+import { useAuthStore } from "@/store";
+import { PayphoneReconciliation } from "./PayphoneReconciliation";
 import { EventSettlementDelays } from "./EventSettlementDelays";
-
-type Rates = {
-  commissionRate: number;
-  commissionTaxRate: number;
-  processingRate: number;
-  processingTaxRate: number;
-};
 
 type Sale = {
   id: string;
@@ -24,6 +20,11 @@ type Sale = {
   commissionTaxCents: number;
   estimatedProcessingCents: number;
   actualProcessingCents: number | null;
+  processingDifferencePending?: boolean;
+  paymentAttemptId?: string | null;
+  payphoneTransactionId?: string | null;
+  processingReportReference?: string | null;
+  processingAdjustmentReason?: string | null;
   currency: string;
 };
 
@@ -33,46 +34,225 @@ type OrganizerSummary = {
   currency: string;
   ticketsSold: number;
   salesCents: number;
+  directTransferCents: number;
   commissionCents: number;
   estimatedPayoutCents: number;
   reconciledPayoutCents: number | null;
   pendingFees: number;
+  payphoneCostCents?: number;
 };
 
-const labels: Record<keyof Rates, string> = {
-  commissionRate: "Comisión de TheNextTicket",
-  commissionTaxRate: "IVA de la comisión",
-  processingRate: "Tarifa estimada de PayPhone",
-  processingTaxRate: "IVA de la tarifa de PayPhone",
+type CurrencyMetrics = {
+  currency: string;
+  ticketsSold: number;
+  salesCents: number;
+  estimatedPayoutCents: number;
+  commissionCents: number;
+  payphoneCostCents: number;
+  pendingPayphoneSales: number;
 };
+
+const number = new Intl.NumberFormat("es-EC");
+const percent = new Intl.NumberFormat("es-EC", { style: "percent", minimumFractionDigits: 1 });
+
+function SettlementMetrics({ totals }: { totals: CurrencyMetrics }) {
+  const payoutShare = totals.salesCents > 0 ? percent.format(totals.estimatedPayoutCents / totals.salesCents) : null;
+  const pending = totals.pendingPayphoneSales;
+  const metrics = [
+    { label: "Total recaudado bruto", amount: totals.salesCents, icon: Banknote,
+      detail: `${number.format(totals.ticketsSold)} ${totals.ticketsSold === 1 ? "entrada vendida" : "entradas vendidas"}` },
+    { label: "Liquidación neta calculada", amount: totals.estimatedPayoutCents, icon: Wallet,
+      detail: payoutShare ? `${payoutShare} del total bruto` : "Sin recaudación" },
+    { label: "Comisión TheNextTicket", amount: totals.commissionCents, icon: Percent,
+      detail: "Sin IVA · incluye cortes SmartPay" },
+    { label: "PayPhone", amount: totals.payphoneCostCents, icon: Receipt,
+      detail: pending ? `${number.format(pending)} ${pending === 1 ? "venta pendiente" : "ventas pendientes"} de conciliar` : "Sin ventas pendientes de conciliar",
+      pending: pending > 0 },
+  ];
+
+  return (
+    <section aria-label={`Indicadores de liquidación en ${totals.currency}`} className="space-y-2">
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {metrics.map(({ label, amount, icon: Icon, detail, pending }) => (
+          <div key={label} className="min-w-0 rounded-xl border bg-card p-3 sm:p-4">
+            <dt className="flex flex-wrap items-start gap-2 text-sm text-muted-foreground">
+              <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+              {label}
+              {pending && <Badge variant="outline" className="border-amber-500/50 text-amber-400">Por conciliar</Badge>}
+            </dt>
+            <dd className="mt-2 break-words text-xl font-bold tabular-nums sm:text-2xl">
+              {money(amount, totals.currency)}
+              <span className="mt-1 block text-xs font-normal text-muted-foreground">{detail}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        Acumulado en {totals.currency}. La liquidación se calcula antes de desembolsos y devoluciones. SmartPay se incluye en el bruto y se deposita directamente al organizador.
+      </p>
+    </section>
+  );
+}
 
 function money(cents: number, currency: string) {
   return new Intl.NumberFormat("es-EC", { style: "currency", currency }).format(cents / 100);
 }
 
+const salesPageSize = 10;
+const normalizeSearch = (value: string) =>
+  value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+function SaleReconciliation({ sale }: { sale: Sale }) {
+  const reconciled = sale.actualProcessingCents !== null && !sale.processingDifferencePending;
+  const label = sale.processingDifferencePending ? "Diferencia pendiente" : reconciled ? "Conciliado" : "Pendiente";
+
+  return (
+    <div className="space-y-1">
+      <Badge variant="outline" className={reconciled
+        ? "!border-emerald-500/50 bg-emerald-950/30 !text-emerald-300"
+        : "!border-amber-500/50 bg-amber-950/30 !text-amber-300"}>
+        {label}
+      </Badge>
+      {sale.actualProcessingCents !== null && (
+        <p className="text-xs tabular-nums text-muted-foreground">
+          {sale.processingDifferencePending && "Costo registrado · "}{money(sale.actualProcessingCents, sale.currency)}
+        </p>
+      )}
+      {(sale.processingReportReference || sale.processingAdjustmentReason) && (
+        <details className="max-w-64 text-xs text-muted-foreground">
+          <summary className="cursor-pointer focus-visible:outline-2 focus-visible:outline-primary">Ver detalle de conciliación</summary>
+          {sale.processingReportReference && <p className="mt-1 break-words">Reporte · {sale.processingReportReference}</p>}
+          {sale.processingAdjustmentReason && <p className="mt-1 break-words">Ajuste · {sale.processingAdjustmentReason}</p>}
+        </details>
+      )}
+    </div>
+  );
+}
+
+async function copyPayphoneId(transactionId: string) {
+  try {
+    await navigator.clipboard.writeText(transactionId);
+    toast.success("ID de PayPhone copiado");
+  } catch {
+    toast.error("No se pudo copiar el ID. Puedes seleccionar el texto y copiarlo manualmente.");
+  }
+}
+
+function RecentPaidSales({ sales, loaded }: { sales: Sale[]; loaded: boolean }) {
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const term = normalizeSearch(query.trim());
+  const filtered = term ? sales.filter(sale =>
+    [sale.eventTitle, sale.organizer, sale.paymentAttemptId ?? "", sale.payphoneTransactionId ?? ""].some(value => normalizeSearch(value).includes(term)),
+  ) : sales;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / salesPageSize));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * salesPageSize;
+  const visible = filtered.slice(start, start + salesPageSize);
+
+  return (
+    <section aria-labelledby="recent-paid-sales-heading" className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="recent-paid-sales-heading" className="text-lg font-semibold">Ventas pagadas recientes</h2>
+          <p className="text-sm text-muted-foreground">Se muestran hasta 100 ventas recientes con registro de comisión.</p>
+        </div>
+        <label className="relative w-full sm:w-64">
+          <span className="sr-only">Buscar evento, organizador o identificador de pago</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" value={query} placeholder="Buscar evento o ID de pago" className="pl-9"
+            onChange={event => { setQuery(event.target.value); setPage(1); }} />
+        </label>
+      </div>
+      {loaded && visible.length === 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {term ? "No hay ventas que coincidan con la búsqueda." : "No hay ventas registradas."}
+        </p>
+      )}
+      {visible.length > 0 && (
+        <>
+          <div tabIndex={0} role="region" aria-label="Tabla de ventas pagadas recientes"
+            className="brand-scrollbar overflow-x-auto rounded-xl border focus-visible:outline-2 focus-visible:outline-primary">
+            <table className="w-full min-w-[860px] text-left text-sm">
+              <thead className="bg-muted/40 text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-4 py-3">Evento</th>
+                  <th scope="col" className="px-4 py-3 text-right">Total</th>
+                  <th scope="col" className="px-4 py-3 text-right">Comisión / IVA</th>
+                  <th scope="col" className="px-4 py-3 text-right">PayPhone calc.</th>
+                  <th scope="col" className="px-4 py-3">Conciliación</th>
+                  <th scope="col" className="px-4 py-3">Intento de pago / PayPhone</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map(sale => {
+                  const { payphoneTransactionId } = sale;
+                  return (
+                    <tr key={sale.id} className="border-t align-top">
+                      <th scope="row" className="px-4 py-3 font-medium">
+                        {sale.eventTitle}
+                        <span className="block text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">@{sale.organizer}</span>
+                      </th>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{money(sale.buyerTotalCents, sale.currency)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.commissionCents, sale.currency)} / {money(sale.commissionTaxCents, sale.currency)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.estimatedProcessingCents, sale.currency)}</td>
+                      <td className="px-4 py-3"><SaleReconciliation sale={sale} /></td>
+                      <td className="space-y-1 px-4 py-3 text-xs">
+                        <p className="text-muted-foreground">
+                          <span>Intento · </span>
+                          {sale.paymentAttemptId ? <code className="select-all break-all">{sale.paymentAttemptId}</code> : "—"}
+                        </p>
+                        {payphoneTransactionId && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span>PayPhone · <code className="select-all break-all">{payphoneTransactionId}</code></span>
+                            <Button type="button" variant="outline" size="sm"
+                              aria-label={`Copiar ID de PayPhone ${payphoneTransactionId}`}
+                              onClick={() => void copyPayphoneId(payphoneTransactionId)}>
+                              <Copy aria-hidden="true" /> Copiar ID
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <nav aria-label="Paginación de ventas" className="flex flex-wrap items-center justify-between gap-3">
+            <p role="status" className="text-sm text-muted-foreground">{start + 1}–{start + visible.length} de {filtered.length}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Anterior</Button>
+              <span className="text-sm tabular-nums">Página {currentPage} de {pageCount}</span>
+              <Button type="button" variant="outline" size="sm" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Siguiente</Button>
+            </div>
+          </nav>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function SettlementAdminPage() {
   const user = useAuthStore(state => state.user);
-  const [rates, setRates] = useState<Rates | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [reconciliationRevision, setReconciliationRevision] = useState(0);
+  const [reconciliationEvent, setReconciliationEvent] = useState<{ id: string; revision: number }>();
   const [sales, setSales] = useState<Sale[]>([]);
   const [summary, setSummary] = useState<OrganizerSummary[]>([]);
+  const [metrics, setMetrics] = useState<CurrencyMetrics[]>([]);
   const [legacyCount, setLegacyCount] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [fees, setFees] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const load = async () => {
     try {
-      const [configResponse, salesResponse, summaryResponse] = await Promise.all([
-        eventApi.get<Rates>("/settlements/admin/config"),
+      const [salesResponse, summaryResponse] = await Promise.all([
         eventApi.get<Sale[]>("/settlements/admin/sales"),
-        eventApi.get<{ organizers: OrganizerSummary[]; legacyCount: number }>("/settlements/admin/summary"),
+        eventApi.get<{ organizers: OrganizerSummary[]; legacyCount: number; metrics?: CurrencyMetrics[] }>("/settlements/admin/summary"),
       ]);
-      setRates(configResponse.data);
-      setValues(Object.fromEntries(Object.entries(configResponse.data).map(([key, value]) => [key, String(Number((value * 100).toFixed(4)))])));
       setSales(salesResponse.data);
       setSummary(summaryResponse.data.organizers);
+      setMetrics(summaryResponse.data.metrics ?? []);
       setLegacyCount(summaryResponse.data.legacyCount);
       setLoaded(true);
       setError("");
@@ -85,122 +265,55 @@ export default function SettlementAdminPage() {
     if (user?.role === "admin") void load();
   }, [user?.role]);
 
-  const saveRates = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!rates) return;
-    const data = Object.fromEntries(Object.keys(labels).map(key => [key, Number(values[key]) / 100]));
-    if (Object.keys(labels).some(key => !values[key]?.trim() || !Number.isFinite(data[key]) || data[key] < 0 || data[key] > 1)) {
-      toast.error("Ingresa porcentajes entre 0 y 100.");
-      return;
-    }
-    setBusy(true);
-    try {
-      await eventApi.put("/settlements/admin/config", data);
-      toast.success("Configuración actualizada.");
-      await load();
-    } catch {
-      toast.error("No se pudo actualizar la configuración.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const saveFee = async (sale: Sale) => {
-    const text = fees[sale.id]?.trim() ?? "";
-    if (!/^\d+(?:\.\d{1,2})?$/.test(text)) {
-      toast.error("Ingresa un importe válido con hasta dos decimales.");
-      return;
-    }
-    setBusy(true);
-    try {
-      await eventApi.patch(`/settlements/${sale.id}/processing-fee`, { actualProcessingCents: Math.round(Number(text) * 100) });
-      toast.success("Costo registrado.");
-      await load();
-    } catch {
-      toast.error("No se pudo registrar el costo.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (user?.role !== "admin") return <main className="p-8">Acceso reservado para administradores.</main>;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-8">
+    <main className="w-full space-y-8 px-4 py-8 sm:px-8">
       <header>
         <h1 className="text-2xl font-semibold">Administración de liquidaciones</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Configura las tasas y revisa los costos de las ventas pagadas.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Revisa los costos de las ventas pagadas, la conciliación y los desembolsos.</p>
       </header>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <section className="rounded-2xl border bg-card p-6 space-y-5">
-        <div>
-          <h2 className="text-lg font-semibold">Tasas generales</h2>
-          <p className="text-sm text-muted-foreground">Los cambios se aplican a compras nuevas. Las ventas anteriores conservan sus tasas.</p>
-        </div>
-        {rates && (
-          <form onSubmit={saveRates} className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(Object.keys(labels) as (keyof Rates)[]).map(key => (
-                <label key={key} className="space-y-2 text-sm font-medium">
-                  <span>{labels[key]} (%)</span>
-                  <Input type="number" min="0" max="100" step="0.0001" value={values[key] ?? ""} onChange={event => setValues({ ...values, [key]: event.target.value })} required />
-                </label>
-              ))}
-            </div>
-            <Button type="submit" disabled={busy}>Guardar tasas</Button>
-          </form>
-        )}
-      </section>
-      <EventSettlementDelays />
-      <section className="rounded-2xl border bg-card p-6 space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold">Resumen por organizador</h2>
-          <p className="text-sm text-muted-foreground">Incluye ventas pagadas con registro de comisión. Las cantidades calculadas aún no descuentan transferencias ni devoluciones.</p>
-        </div>
-        {legacyCount > 0 && <p className="rounded-lg bg-muted p-3 text-sm">{legacyCount} compras pagadas anteriores no tienen registro de comisión y requieren conciliación.</p>}
-        {loaded && summary.length === 0 && <p className="text-sm text-muted-foreground">No hay ventas registradas para resumir.</p>}
-        <div className="grid gap-4 lg:grid-cols-2">
-          {summary.map(item => (
-            <div key={`${item.organizerId}-${item.currency}`} className="rounded-xl border p-4 space-y-3">
-              <h3 className="font-semibold">{item.organizerName}</h3>
-              <dl className="space-y-2 text-sm">
-                <div className="flex justify-between gap-3"><dt>Entradas vendidas</dt><dd>{item.ticketsSold}</dd></div>
-                <div className="flex justify-between gap-3"><dt>Total pagado por compradores</dt><dd>{money(item.salesCents, item.currency)}</dd></div>
-                <div className="flex justify-between gap-3"><dt>Comisión de TheNextTicket sin IVA</dt><dd>{money(item.commissionCents, item.currency)}</dd></div>
-                <div className="flex justify-between gap-3 border-t pt-2 font-semibold"><dt>Liquidación calculada</dt><dd>{money(item.estimatedPayoutCents, item.currency)}</dd></div>
-              </dl>
-              <p className="text-xs text-muted-foreground">
-                {item.pendingFees > 0 ? `${item.pendingFees} venta(s) usan costo estimado de PayPhone.` : "Costos de PayPhone conciliados."}
-                {" "}La comisión mostrada es ingreso bruto, antes de otros gastos.
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="rounded-2xl border bg-card p-6 space-y-4">
-        <div><h2 className="text-lg font-semibold">Ventas pagadas</h2><p className="text-sm text-muted-foreground">Se muestran hasta 100 ventas recientes con registro de comisión.</p></div>
-        {loaded && !sales.length && !error && <p className="text-sm text-muted-foreground">No hay ventas registradas.</p>}
-        <div className="space-y-3">
-          {sales.map(sale => (
-            <div key={sale.id} className="rounded-xl border p-4 space-y-3">
-              <div className="flex flex-wrap justify-between gap-2">
-                <div><p className="font-medium">{sale.eventTitle}</p><p className="text-sm text-muted-foreground">@{sale.organizer}</p></div>
-                <p className="font-semibold">{money(sale.buyerTotalCents, sale.currency)}</p>
+      {metrics.map(totals => <SettlementMetrics key={totals.currency} totals={totals} />)}
+      {loaded && metrics.length === 0 && <p className="text-sm text-muted-foreground">No hay indicadores de liquidación disponibles.</p>}
+      <EventSettlementDelays reconciliationRevision={reconciliationRevision} onReconcile={id => {
+        setReconciliationEvent(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
+        requestAnimationFrame(() => document.getElementById("payphone-batch-heading")?.focus());
+      }} />
+      <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <PayphoneReconciliation key={reconciliationEvent?.revision ?? 0} initialEventId={reconciliationEvent?.id} onUpdated={async () => { setReconciliationRevision(previous => previous + 1); await load(); }} />
+        <section className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
+          <div>
+            <h2 className="text-lg font-semibold">Resumen por organizador</h2>
+            <p className="text-sm text-muted-foreground">Incluye ventas pagadas con registro de comisión.</p>
+          </div>
+          {legacyCount > 0 && <p className="rounded-lg bg-muted p-3 text-sm">{legacyCount} compras pagadas anteriores no tienen registro de comisión y requieren conciliación.</p>}
+          {loaded && summary.length === 0 && <p className="text-sm text-muted-foreground">No hay ventas registradas para resumir.</p>}
+          <div className="grid gap-4">
+            {summary.map(item => (
+              <div key={`${item.organizerId}-${item.currency}`} className="rounded-xl border p-4 space-y-3">
+                <h3 className="flex justify-end"><Badge variant="outline" className="max-w-full whitespace-normal break-all">{item.organizerName}</Badge></h3>
+                <dl className="space-y-2 text-sm">
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Entradas vendidas</dt><dd>{item.ticketsSold}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total pagado por compradores</dt><dd>{money(item.salesCents, item.currency)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Recibido directamente por SmartPay</dt><dd className="shrink-0">{money(item.directTransferCents, item.currency)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Comisión de TheNextTicket sin IVA</dt><dd>{money(item.commissionCents, item.currency)}</dd></div>
+                  {item.payphoneCostCents !== undefined && <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Costo de PayPhone</dt><dd className="shrink-0">{money(item.payphoneCostCents, item.currency)}</dd></div>}
+                  <div className="flex items-baseline justify-between gap-3 border-t pt-3 font-semibold">
+                    <dt className="text-base text-white sm:text-lg">Liquidación calculada</dt>
+                    <dd className="shrink-0 text-xl font-bold tabular-nums text-primary sm:text-2xl">{money(item.estimatedPayoutCents, item.currency)}</dd>
+                  </div>
+                </dl>
+                <p className="text-xs text-muted-foreground">
+                  {item.pendingFees > 0 ? `${item.pendingFees} venta(s) con costo de PayPhone pendiente de conciliar.` : "Costos de PayPhone conciliados."}
+                  {" "}La liquidación se calcula antes de desembolsos y devoluciones. La comisión mostrada es ingreso bruto.
+                </p>
               </div>
-              <div className="grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">
-                <p>Comisión: {money(sale.commissionCents, sale.currency)}</p>
-                <p>IVA de comisión: {money(sale.commissionTaxCents, sale.currency)}</p>
-                <p>PayPhone estimado: {money(sale.estimatedProcessingCents, sale.currency)}</p>
-                <p>PayPhone conciliado: {sale.actualProcessingCents === null ? "Pendiente" : money(sale.actualProcessingCents, sale.currency)}</p>
-              </div>
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="space-y-1 text-sm"><span>Costo real de PayPhone ({sale.currency})</span><Input inputMode="decimal" placeholder="0.00" value={fees[sale.id] ?? ""} onChange={event => setFees({ ...fees, [sale.id]: event.target.value })} /></label>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => saveFee(sale)}>Registrar costo</Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      </div>
+      <RecentPaidSales sales={sales} loaded={loaded} />
     </main>
   );
 }

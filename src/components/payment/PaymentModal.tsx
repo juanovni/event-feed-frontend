@@ -1,6 +1,6 @@
 "use client";
 
-import { getTicketPriceWithTax, ticketTaxRate } from "@/utils/ticket-sale-price";
+import { getPublicTicketPrice, ticketTaxRate } from "@/utils/ticket-sale-price";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -293,6 +293,7 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
   useEffect(() => {
     setTransfer(null);
     setReference("");
+    setPreviousTotal(null);
     setPaymentMethod("PAYPHONE");
     if (!open || !user?.id) return;
     setRecoveryError(false);
@@ -340,7 +341,8 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
     return () => { active = false; window.clearTimeout(timer); };
   }, [open, promoterCode, event.id, user?.id]);
   const [confirmedTicketHref, setConfirmedTicketHref] = useState<string | null>(null);
-  const [quote, setQuote] = useState<{ lines: { name: string; quantity: number; amount: number }[]; subtotal: number; tax: number; total: number; taxRate: number; currency: string; smartPayAvailable?: boolean; smartPayReservationMinutes?: number } | null>(null);
+  const [quote, setQuote] = useState<{ lines: { name: string; quantity: number; amount: number }[]; subtotal: number; tax: number; total: number; taxRate: number; currency: string; smartPayAvailable?: boolean; smartPayReservationMinutes?: number; unifiedPricing?: boolean; quoteToken?: string } | null>(null);
+  const [previousTotal, setPreviousTotal] = useState<number | null>(null);
   const [quoteError, setQuoteError] = useState(false);
   const [quoteRevision, setQuoteRevision] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -415,10 +417,20 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
     if (!open || !user?.id || transferAttemptId || !items.length) return;
     const controller = new AbortController();
     eventApi.post("/payments/quote", { items }, { signal: controller.signal })
-      .then(({ data }) => { if (!controller.signal.aborted) setQuote(data); })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        if (data.unifiedPricing) {
+          const visibleTotal = items.reduce((sum, item) => {
+            const ticket = event.eventTicketTypes.find(type => type.id === item.eventTicketTypeId);
+            return sum + (ticket ? Math.round(getPublicTicketPrice(ticket) * 100) * item.quantity : 0);
+          }, 0);
+          if (visibleTotal !== data.total) setPreviousTotal(visibleTotal);
+        }
+        setQuote(data);
+      })
       .catch(() => { if (!controller.signal.aborted) setQuoteError(true); });
     return () => controller.abort();
-  }, [open, user?.id, items, quoteRevision, transferAttemptId]);
+  }, [open, user?.id, items, quoteRevision, transferAttemptId, event.eventTicketTypes]);
 
   const prepareWhatsAppVerification = async () => {
     setVerificationLoading(true);
@@ -501,7 +513,7 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
     setIsProcessing(true);
     const eventSocialShareCode = new URLSearchParams(window.location.search).get("share") ?? undefined;
     try {
-      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, ...(paymentMethod === "SMARTPAY" && quote.smartPayAvailable ? { method: "SMARTPAY" } : {}), billingData: billing, termsAccepted, eventSocialShareCode, whatsappCheckoutToken, whatsappVerificationCode: whatsappConfirmationEnabled ? whatsappVerification?.code : undefined, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
+      const { data } = await eventApi.post("/payments/prepare", { items, expectedTotal: quote.total, quoteToken: quote.quoteToken, ...(paymentMethod === "SMARTPAY" && quote.smartPayAvailable ? { method: "SMARTPAY" } : {}), billingData: billing, termsAccepted, eventSocialShareCode, whatsappCheckoutToken, whatsappVerificationCode: whatsappConfirmationEnabled ? whatsappVerification?.code : undefined, ...(promoter ? { promoterCode: promoter.code } : {}) }, { headers: { "Idempotency-Key": checkoutKey.value } });
       if (data.method === "SMARTPAY" && data.status !== "approved") {
         setTransfer(data);
         return;
@@ -528,6 +540,14 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
       if (code === "CHECKOUT_CLOSED" || code === "CHECKOUT_REJECTED" || code === "INVALID_CHECKOUT_KEY") {
         checkoutKeyRef.current = null;
         try { clearCheckoutKey(checkoutKey); } catch { /* Checkout can continue without storage. */ }
+      }
+      if (code === "PRICE_CHANGED") {
+        setPreviousTotal(quote.total);
+        setQuote(null);
+        setTermsAccepted(false);
+        setStep("details");
+        setQuoteRevision(previous => previous + 1);
+        return;
       }
       const messages: Record<string, string> = {
         WHATSAPP_VERIFICATION_REQUIRED: "Envía el mensaje desde el chat original y reintenta, o continúa sin aviso por WhatsApp.",
@@ -997,7 +1017,7 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
                       >
                         <div className="min-w-0 space-y-1">
                           <p className="break-words font-semibold">{ticket.name}</p>
-                          <p className="text-sm font-medium text-primary">{ticket.price > 0 ? `$${getTicketPriceWithTax(ticket.price).toFixed(2)}${isTableTicket(ticket) ? " por mesa" : ""} · IVA incluido` : "Gratis"}</p>
+                          <p className="text-sm font-medium text-primary">{ticket.price > 0 ? `$${getPublicTicketPrice(ticket).toFixed(2)}${isTableTicket(ticket) ? " por mesa" : ""} · IVA incluido` : "Gratis"}</p>
                           <TableTicketDetails ticket={ticket} />
                           <p className="text-xs text-muted-foreground">
                             {limit === 0 ? "Agotado" : quantity >= limit ? "Límite alcanzado" : `Cupo disponible: ${ticket.quantity}`}
@@ -1107,7 +1127,7 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
                               </div>
                             ))}
                             <div className="flex justify-between border-t pt-2 text-muted-foreground">
-                              <span>Subtotal</span>
+                              <span>{quote.unifiedPricing ? "Entradas y cargos incluidos" : "Subtotal"}</span>
                               <span>${(quote.subtotal / 100).toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between text-muted-foreground">
@@ -1135,6 +1155,9 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                           <h3 className="font-semibold">{event.title}</h3>
                           {totalLabel && <span className="text-lg font-bold tabular-nums text-primary">{totalLabel}</span>}
+                          {previousTotal !== null && quote && <p role="alert" className="w-full text-sm text-muted-foreground">
+                            Cotización actualizada. Total anterior {moneyLabel(previousTotal)}. Total vigente {moneyLabel(quote.total)}. Confírmalo para continuar.
+                          </p>}
                         </div>
                         <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground">
                           {quote ? (

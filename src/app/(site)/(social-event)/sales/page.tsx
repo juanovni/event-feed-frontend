@@ -14,6 +14,7 @@ import { SalesGoalProgress } from "./SalesGoalProgress";
 import { OrganizerSettlementStatus } from "./OrganizerSettlementStatus";
 import { useSmartPayAccess } from "@/hooks/useSmartPayAccess";
 import { SmartPayReviews } from "./SmartPayReviews";
+import { SmartPayFeeCuts } from "./SmartPayFeeCuts";
 import { SmartPayAccounts } from "./SmartPayAccounts";
 
 type Sale = SaleBreakdown & ChannelSale & {
@@ -32,6 +33,13 @@ type Sale = SaleBreakdown & ChannelSale & {
   commissionTaxCents: number;
   estimatedProcessingCents: number;
   actualProcessingCents: number | null;
+  organizerMinimumCents?: number | null;
+  smartPayCommissionCents?: number;
+  minimumCoverageCents?: number;
+  processingDifferencePending?: boolean;
+  processingRate?: number;
+  processingTaxRate?: number;
+  processingAdjustmentReason?: string | null;
   estimatedOrganizerCents: number;
   reconciledOrganizerCents: number | null;
   availability: { status: "unconfigured" | "waiting" | "available"; availableAt: string | null };
@@ -41,6 +49,8 @@ type Sale = SaleBreakdown & ChannelSale & {
 function money(cents: number, currency: string) {
   return new Intl.NumberFormat("es-EC", { style: "currency", currency }).format(cents / 100);
 }
+
+const formatRate = new Intl.NumberFormat("es-EC", { style: "percent", maximumFractionDigits: 4 });
 
 const availabilityLabel = {
   unconfigured: "Fecha sin configurar",
@@ -143,7 +153,7 @@ export default function SalesPage() {
       group.commissionTax += sale.commissionTaxCents;
       group.processing += sale.actualProcessingCents ?? sale.estimatedProcessingCents;
       group.amount += sale.reconciledOrganizerCents ?? sale.estimatedOrganizerCents;
-      if (sale.actualProcessingCents === null) group.pending++;
+      if (sale.actualProcessingCents === null || sale.processingDifferencePending) group.pending++;
       group.sales.push(sale);
     }
     return [...result.entries()];
@@ -240,18 +250,26 @@ export default function SalesPage() {
                 <dt>
                   Costo de PayPhone
                   <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {group.pending === 0 ? "Costos conciliados" : group.pending === 1 ? "1 compra con costo estimado" : `${group.pending} compras con costo estimado`}
+                    {!group.sales.some(sale => sale.paymentMethod !== "SMARTPAY") ? "Sin cobros PayPhone" : group.pending === 0 ? "Costos conciliados" : group.pending === 1 ? "1 compra pendiente de conciliar" : `${group.pending} compras pendientes de conciliar`}
                   </span>
                 </dt>
                 <dd className="shrink-0 font-semibold tabular-nums">{money(0 - group.processing, group.currency)}</dd>
               </div>
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-t pt-3">
-                <dt className="font-semibold">{group.pending > 0 ? "Liquidación estimada para el organizador" : "Liquidación calculada para el organizador"}</dt>
+                <dt className="font-semibold">{group.pending > 0 ? "Liquidación estimada para el organizador" : group.sales.some(sale => sale.paymentMethod !== "SMARTPAY") ? "Liquidación conciliada para el organizador" : "Importe a desembolsar"}</dt>
                 <dd className="text-xl font-bold tabular-nums text-primary">{money(group.amount, group.currency)}</dd>
               </div>
             </dl>
+            {group.sales.some(sale => sale.organizerMinimumCents != null) && (
+              <dl aria-label="Neto mínimo y cargos" className="mt-3 space-y-1 border-t pt-3 text-sm">
+                <div className="flex justify-between gap-2"><dt>Neto mínimo pactado</dt><dd>{money(group.sales.reduce((sum, sale) => sum + (sale.organizerMinimumCents ?? 0), 0), group.currency)}</dd></div>
+                <div className="flex justify-between gap-2"><dt>IVA de entradas a reservar</dt><dd>{money(group.sales.reduce((sum, sale) => sum + (sale.organizerMinimumCents == null ? 0 : sale.taxCents ?? 0), 0), group.currency)}</dd></div>
+                {group.sales.some(sale => sale.smartPayCommissionCents) && <div className="flex justify-between gap-2"><dt>Comisión SmartPay registrada con IVA</dt><dd>{money(group.sales.reduce((sum, sale) => sum + (sale.smartPayCommissionCents ?? 0), 0), group.currency)}</dd></div>}
+                {group.sales.some(sale => sale.minimumCoverageCents) && <div className="flex justify-between gap-2"><dt>Diferencia cubierta por TheNextTicket</dt><dd>{money(group.sales.reduce((sum, sale) => sum + (sale.minimumCoverageCents ?? 0), 0), group.currency)}</dd></div>}
+              </dl>
+            )}
             <p className="mt-2 text-sm tabular-nums text-muted-foreground">
-              {money(group.total - group.direct, group.currency)} − {money(group.commission + group.commissionTax, group.currency)} − {money(group.processing, group.currency)} = {money(group.amount, group.currency)}
+              {money(group.total - group.direct, group.currency)} − {money(group.commission + group.commissionTax, group.currency)} − {money(group.processing, group.currency)}{group.sales.some(sale => sale.minimumCoverageCents) && <> + {money(group.sales.reduce((sum, sale) => sum + (sale.minimumCoverageCents ?? 0), 0), group.currency)}</>} = {money(group.amount, group.currency)}
             </p>
             <p className="mt-2 text-xs text-muted-foreground">La liquidación corresponde al importe a desembolsar. Las transferencias SmartPay ya llegaron a tu cuenta.</p>
           </div>
@@ -262,6 +280,7 @@ export default function SalesPage() {
             </div>
             <p className="text-sm text-muted-foreground">{group.sales[0].availability.status === "unconfigured" ? "Fecha de revisión pendiente de configurar por el administrador o falta la fecha de finalización del evento." : `${group.sales[0].availability.status === "available" ? "Disponible para revisión desde" : "Pendiente de revisión hasta"} ${new Date(group.sales[0].availability.availableAt!).toLocaleString("es-EC")}.`} La disponibilidad no indica que se haya realizado una transferencia.</p>
             <OrganizerSettlementStatus eventId={group.eventId} currency={group.currency} />
+            {group.sales.some(sale => sale.organizerMinimumCents != null) && <SmartPayFeeCuts key={group.eventId} eventId={group.eventId} />}
           </div>
           <div className="space-y-3 rounded-xl border bg-card p-4">
             <h2 className="font-semibold">Obligación con promotores</h2>
@@ -282,7 +301,30 @@ export default function SalesPage() {
               {group.sales.map(sale => (
                 <div key={sale.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
                   <div><p>{sale.ticketsSold} {sale.ticketsSold === 1 ? "entrada" : "entradas"}</p><p className="text-muted-foreground">{sale.paidAt ? new Date(sale.paidAt).toLocaleDateString("es-EC") : "Fecha no disponible"}</p></div>
-                  <div className="text-right"><p>{money(sale.buyerTotalCents, sale.currency)}</p><p className="text-muted-foreground">{sale.paymentMethod === "SMARTPAY" ? "Transferencia directa SmartPay" : `Costo PayPhone ${sale.actualProcessingCents === null ? "estimado" : "conciliado"}`}</p></div>
+                  <div className="text-right">
+                    <p>{money(sale.buyerTotalCents, sale.currency)}</p>
+                    {sale.organizerMinimumCents != null && <p className="text-muted-foreground">Neto mínimo: {money(sale.organizerMinimumCents, sale.currency)} · IVA de entradas: {money(sale.taxCents ?? 0, sale.currency)}</p>}
+                    {sale.paymentMethod === "SMARTPAY" ? <>
+                      <p className="text-muted-foreground">Transferencia directa SmartPay</p>
+                      {sale.organizerMinimumCents != null && <>
+                        <p>Comisión registrada: {money(sale.commissionCents, sale.currency)} + {money(sale.commissionTaxCents, sale.currency)} de IVA</p>
+                        <p>Neto después de comisión e IVA de entradas: {money(sale.buyerTotalCents - (sale.smartPayCommissionCents ?? 0) - (sale.taxCents ?? 0), sale.currency)}</p>
+                      </>}
+                    </> : <>
+                      <p className="text-muted-foreground">
+                        {sale.actualProcessingCents === null ? "Costo PayPhone estimado" : sale.processingDifferencePending ? "Costo PayPhone registrado" : "Costo PayPhone confirmado"} · {money(sale.actualProcessingCents ?? sale.estimatedProcessingCents, sale.currency)}
+                      </p>
+                      {sale.processingDifferencePending ? (
+                        <p className="text-muted-foreground">Diferencia pendiente de conciliar</p>
+                      ) : sale.actualProcessingCents === null && (
+                        <p className="text-muted-foreground">Pendiente de conciliar</p>
+                      )}
+                      {sale.processingRate !== undefined && sale.processingTaxRate !== undefined &&
+                        <p className="text-muted-foreground">Tarifa aplicada · {formatRate.format(sale.processingRate)} del monto cobrado + {formatRate.format(sale.processingTaxRate)} de IVA sobre esa comisión</p>}
+                      {sale.organizerMinimumCents != null && <p>Neto después de IVA de entradas: {money((sale.reconciledOrganizerCents ?? sale.estimatedOrganizerCents) - (sale.taxCents ?? 0), sale.currency)}</p>}
+                      {sale.processingAdjustmentReason && <p className="break-words text-muted-foreground">Ajuste frente a {money(sale.estimatedProcessingCents, sale.currency)} calculados: {sale.processingAdjustmentReason}</p>}
+                    </>}
+                  </div>
                 </div>
               ))}
             </div>

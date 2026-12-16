@@ -25,3 +25,7 @@ export function getTicketSalePrice(price: number) {
     matchesTotal: checkoutCents === totalCents,
   };
 }
+
+export function getPublicTicketPrice(ticket: { price: number; publicPriceCents?: number | null }) {
+  return ticket.publicPriceCents == null ? getTicketPriceWithTax(ticket.price) : ticket.publicPriceCents / 100;
+}
