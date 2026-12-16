@@ -17,6 +17,7 @@ import {
   MapPin,
   Menu,
   Plus,
+  Settings,
   TicketCheckIcon,
   UserRoundCog,
   UserPlus,
@@ -36,6 +37,7 @@ export const Sidebar = () => {
   const pathname = usePathname();
   const queryClient = useQueryClient();
   const { user, logout } = useAuthStore();
+  const isAdmin = user?.role === "admin";
   const { data: smartPayAllowed } = useSmartPayAccess();
   const { openDialog, isOpen, closeDialog } = useEventDialogStore();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -48,11 +50,11 @@ export const Sidebar = () => {
       ]);
       return assignments.data.length > 0 || events.data.length > 0;
     },
-    enabled: !!user?.id,
+    enabled: !!user?.id && !isAdmin,
     refetchInterval: 60000,
     refetchOnWindowFocus: true,
   });
-  const { data: promoterAssignments = [] } = useQuery({ queryKey: ["promoter-menu", user?.id], queryFn: async () => { const [assignments, reports] = await Promise.all([eventApi.get<unknown[]>("/promoters/assignments"), eventApi.get<unknown[]>("/promoters/reports/mine")]); return [...assignments.data, ...reports.data]; }, enabled: !!user?.id, refetchInterval: 60000, refetchOnWindowFocus: true });
+  const { data: promoterAssignments = [] } = useQuery({ queryKey: ["promoter-menu", user?.id], queryFn: async () => { const [assignments, reports] = await Promise.all([eventApi.get<unknown[]>("/promoters/assignments"), eventApi.get<unknown[]>("/promoters/reports/mine")]); return [...assignments.data, ...reports.data]; }, enabled: !!user?.id && !isAdmin, refetchInterval: 60000, refetchOnWindowFocus: true });
 
   const handleLogout = () => {
     void logout().catch(() => toast.error("No se pudo cerrar la sesión en el servidor."));
@@ -67,9 +69,11 @@ export const Sidebar = () => {
 
   const quickLinks = [
     { label: "Inicio", path: "/", href: "/", icon: House },
-    { label: "Explorar", path: "/explorar", href: "/explorar", icon: Compass },
-    { label: "Mapa", path: "/nearby", href: "/nearby", icon: MapPin },
-    { label: "Tickets", path: "/tickets", href: user ? "/tickets" : getLoginHref("/tickets"), icon: TicketCheckIcon },
+    ...(!isAdmin ? [
+      { label: "Explorar", path: "/explorar", href: "/explorar", icon: Compass },
+      { label: "Mapa", path: "/nearby", href: "/nearby", icon: MapPin },
+      { label: "Tickets", path: "/tickets", href: user ? "/tickets" : getLoginHref("/tickets"), icon: TicketCheckIcon },
+    ] : []),
     { label: "Perfil", path: "/profile", href: user ? `/profile/${user.id}` : getLoginHref("/profile"), icon: UserPlus },
   ];
 
@@ -79,16 +83,13 @@ export const Sidebar = () => {
     ...(user?.role === "publisher" ? [{ label: "Mis eventos", path: "/my-events", icon: <CalendarDays /> }] : []),
     ...(user?.role === "admin" ? [{ label: "Organizadores", path: "/admin/organizers", icon: <UserRoundCog /> }] : []),
     ...(user?.role === "admin" ? [{ label: "Liquidaciones", path: "/admin/settlements", icon: <TicketCheckIcon /> }] : []),
+    ...(isAdmin ? [{ label: "Configuración", path: "/admin/settings", icon: <Settings /> }] : []),
     ...(user?.role === "publisher" ? [{ label: "Mis ventas", path: "/sales", icon: <TicketCheckIcon /> }] : []),
     ...(smartPayAllowed ? [{ label: "SmartPay", path: "/smartpay", icon: <Landmark /> }] : []),
-    ...(user?.role === "publisher" || user?.role === "admin" || promoterAssignments.length ? [{ label: "Promotores", path: "/promoters", icon: <UserPlus /> }] : []),
-    ...(canAccessEvents ? [{ label: "Control de acceso", path: "/access", icon: <TicketCheckIcon /> }] : []),
-    {
-      label: 'Explorar',
-      path: '/explorar',
-      icon: <Compass />
-    },
-    ...(user?.role !== 'publisher' ? [{
+    ...(!isAdmin && (user?.role === "publisher" || promoterAssignments.length) ? [{ label: "Promotores", path: "/promoters", icon: <UserPlus /> }] : []),
+    ...(!isAdmin && canAccessEvents ? [{ label: "Control de acceso", path: "/access", icon: <TicketCheckIcon /> }] : []),
+    ...(!isAdmin ? [{ label: 'Explorar', path: '/explorar', icon: <Compass /> }] : []),
+    ...(!isAdmin && user?.role !== 'publisher' ? [{
       label: 'Cerca de ti',
       path: '/nearby',
       icon: <MapPin />
@@ -98,7 +99,7 @@ export const Sidebar = () => {
       path: '/notifications',
       icon: <Bell />,
     }, */
-    ...(user?.role !== 'publisher' ? [{
+    ...(!isAdmin && user?.role !== 'publisher' ? [{
       label: 'Tickets',
       path: user ? '/tickets' : getLoginHref('/tickets'),
       icon: <TicketCheckIcon />
@@ -127,7 +128,7 @@ export const Sidebar = () => {
         <Menu className="size-5" aria-hidden="true" />
       </Button>
 
-      <nav aria-label="Accesos rápidos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 lg:hidden border-t border-neutral-800 bg-neutral-950 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]">
+      <nav aria-label="Accesos rápidos" className={`fixed inset-x-0 bottom-0 z-30 grid ${isAdmin ? "grid-cols-2" : "grid-cols-5"} lg:hidden border-t border-neutral-800 bg-neutral-950 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]`}>
         {quickLinks.map(({ label, path, href, icon: Icon }) => {
           const active = pathname === path || (path !== "/" && pathname.startsWith(`${path}/`))
             || (path === "/tickets" && pathname.startsWith("/ticket/"));

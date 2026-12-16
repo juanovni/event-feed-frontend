@@ -24,7 +24,7 @@ function errorMessage(error: unknown) {
   return isAxiosError<{ message?: string }>(error) ? error.response?.data?.message ?? "No se pudo completar la operación." : "No se pudo completar la operación.";
 }
 
-export function SmartPayFeeCuts({ eventId, admin = false }: { eventId: string; admin?: boolean }) {
+export function SmartPayFeeCuts({ eventId, admin = false, onUpdated }: { eventId: string; admin?: boolean; onUpdated?: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +35,10 @@ export function SmartPayFeeCuts({ eventId, admin = false }: { eventId: string; a
     queryKey, enabled: open,
     queryFn: async () => (await eventApi.get<Cut[]>(path)).data,
   });
-  const reload = () => queryClient.invalidateQueries({ queryKey });
+  const reload = async () => {
+    await queryClient.invalidateQueries({ queryKey });
+    await onUpdated?.();
+  };
 
   async function issue() {
     setBusy(true);
@@ -68,14 +71,14 @@ function FeeCut({ cut, admin, reload }: { cut: Cut; admin: boolean; reload: () =
   const fee = cut.entries.reduce((sum, entry) => sum + entry.commissionCents, 0);
   const vat = cut.entries.reduce((sum, entry) => sum + entry.taxCents, 0);
 
-  async function action(operation: () => Promise<unknown>, form?: HTMLFormElement) {
+  async function action(operation: () => Promise<unknown>, form?: HTMLFormElement, refresh = true) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
       await operation();
       form?.reset();
-      await reload();
+      if (refresh) await reload();
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
   }
@@ -117,7 +120,7 @@ function FeeCut({ cut, admin, reload }: { cut: Cut; admin: boolean; reload: () =
       link.download = `comprobante-smartpay.${suffix}`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    });
+    }, undefined, false);
   }
 
   return <article className="space-y-3 rounded-lg border p-3 text-sm">

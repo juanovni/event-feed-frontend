@@ -48,9 +48,9 @@ function errorMessage(error: unknown, fallback: string) {
   return isAxiosError<{ message?: string }>(error) ? error.response?.data?.message ?? fallback : error instanceof Error ? error.message : fallback;
 }
 
-export function PayphoneReconciliation({ onUpdated }: { onUpdated: () => Promise<void> }) {
+export function PayphoneReconciliation({ initialEventId = "", onUpdated }: { initialEventId?: string; onUpdated: () => Promise<void> }) {
   const [events, setEvents] = useState<EventOption[]>([]);
-  const [eventId, setEventId] = useState("");
+  const [eventId, setEventId] = useState(initialEventId);
   const [mode, setMode] = useState<"excel" | "manual">("excel");
   const [reference, setReference] = useState("");
   const [preview, setPreview] = useState<Preview>();
@@ -144,7 +144,7 @@ export function PayphoneReconciliation({ onUpdated }: { onUpdated: () => Promise
 
   return <section className="space-y-4 rounded-2xl border bg-card p-6" aria-labelledby="payphone-batch-heading">
     <div>
-      <h2 id="payphone-batch-heading" className="text-lg font-semibold">Conciliación por lote de PayPhone</h2>
+      <h2 id="payphone-batch-heading" tabIndex={-1} className="text-lg font-semibold">Conciliación por lote de PayPhone</h2>
       <p className="text-sm text-muted-foreground">Revisa las ventas del Reporte global antes de conciliar.</p>
     </div>
     <div role="group" aria-label="Formato del reporte" className="flex flex-wrap gap-2">
@@ -154,10 +154,10 @@ export function PayphoneReconciliation({ onUpdated }: { onUpdated: () => Promise
         onClick={() => { clearResults(); setMode("manual"); }}>Pegar transacciones</Button>
     </div>
     <form onSubmit={previewReport} onChange={clearResults} className="space-y-4">
-      <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+      <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">Evento
           <select required value={eventId} onChange={event => setEventId(event.target.value)}
-            className="min-h-9 rounded-md border border-input bg-background px-3 focus-visible:outline-2 focus-visible:outline-ring">
+            className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 focus-visible:outline-2 focus-visible:outline-ring">
             <option value="">Selecciona un evento</option>
             {events.map(event => <option key={event.id} value={event.id}>{event.title}{event.user ? ` · @${event.user.username}` : ""}</option>)}
           </select>

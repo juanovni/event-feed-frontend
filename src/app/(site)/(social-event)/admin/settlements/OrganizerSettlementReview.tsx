@@ -11,7 +11,7 @@ type Review = { id: string; amountCents: number; createdAt: string; reviewer: Us
 type Status = { currency: string; currentAmountCents: number | null; pendingFees: number; adjustmentCents?: number; exposureCents?: number; deficitCents?: number; afterPaymentAdjustmentCents?: number; afterPaymentExposureCents?: number; availability: { status: string }; reviews: Review[]; payment: { id: string; amountCents: number; paidAt: string; reference: string; recordedBy: User } | null; changed: boolean; differenceCents: number | null };
 const money = (value: number, currency: string) => new Intl.NumberFormat("es-EC", { style: "currency", currency }).format(value / 100);
 
-export function OrganizerSettlementReview({ eventId, reconciliationRevision = 0 }: { eventId: string; reconciliationRevision?: number }) {
+export function OrganizerSettlementReview({ eventId, reconciliationRevision = 0, onUpdated }: { eventId: string; reconciliationRevision?: number; onUpdated?: () => Promise<void> }) {
   const [rows, setRows] = useState<Status[]>([]);
   const [error, setError] = useState(false);
   async function load() {
@@ -22,7 +22,7 @@ export function OrganizerSettlementReview({ eventId, reconciliationRevision = 0 
   return <div className="space-y-3 border-t pt-3">
     {error && <p role="alert" className="text-sm text-destructive">No se pudo cargar la revisión.</p>}
     {!error && rows.length === 0 && <p className="text-sm text-muted-foreground">No hay ventas pagadas con liquidación.</p>}
-    {rows.map(row => <SettlementCurrency key={row.currency} eventId={eventId} row={row} reload={load} />)}
+    {rows.map(row => <SettlementCurrency key={row.currency} eventId={eventId} row={row} reload={async () => { await load(); await onUpdated?.(); }} />)}
   </div>;
 }
 
