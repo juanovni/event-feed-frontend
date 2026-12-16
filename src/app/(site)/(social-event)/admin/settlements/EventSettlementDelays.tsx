@@ -108,40 +108,16 @@ export function EventSettlementDelays({ reconciliationRevision, onReconcile }: {
   }
 
   const filters: { id: Filter; label: string; matches: (event: EventRow) => boolean }[] = [
+    { id: "all", label: "Todos", matches: () => true },
     { id: "pending", label: "Pendiente de revisión", matches: event => event.reviewPending || event.availability.status === "waiting" },
+    { id: "unconfigured", label: "Sin configurar", matches: event => event.availability.status === "unconfigured" },
     { id: "review", label: "Revisión y pago", matches: needsReview },
     { id: "payphone", label: "Diferencias PayPhone", matches: event => event.payphoneDifferences > 0 },
     { id: "smartpay", label: "SmartPay por cobrar", matches: event => event.smartPayOutstanding.length > 0 },
-    { id: "unconfigured", label: "Sin configurar", matches: event => event.availability.status === "unconfigured" },
-    { id: "all", label: "Todos", matches: () => true },
   ];
-  const reportFilters = filters.filter(item => ["all", "pending", "unconfigured"].includes(item.id) || item.id === filter);
   const visible = events.filter(filters.find(item => item.id === filter)!.matches).sort((a, b) => priority(a) - priority(b));
-  const outstanding = new Map<string, Balance>();
-  for (const event of events) {
-    for (const balance of event.smartPayOutstanding) {
-      const current = outstanding.get(balance.currency);
-      outstanding.set(balance.currency, { currency: balance.currency, cents: (current?.cents ?? 0) + balance.cents });
-    }
-  }
-  const cards = [
-    { id: "review" as const, label: "Eventos por revisar o pagar", value: events.filter(needsReview).length },
-    { id: "payphone" as const, label: "Diferencias PayPhone", value: events.reduce((total, event) => total + event.payphoneDifferences, 0) },
-    { id: "smartpay" as const, label: "Comisiones SmartPay por cobrar", value: [...outstanding.values()].map(money).join(" · ") || money({ currency: "USD", cents: 0 }) },
-  ];
-
-  return <section aria-labelledby="settlement-events-heading" className="space-y-4">
-    <div className="grid gap-3 sm:grid-cols-3">
-      {cards.map(card => <Button key={card.id} type="button" variant="outline" aria-pressed={filter === card.id}
-        disabled={isPending || isError}
-        onClick={() => setFilter(card.id)}
-        className={`h-auto min-w-0 flex-col items-start whitespace-normal p-4 text-left focus-visible:outline-2 focus-visible:outline-primary ${filter === card.id ? "border-primary text-primary" : ""}`}>
-        <span className="text-sm font-medium">{card.label}</span>
-        <span className="text-xl font-semibold tabular-nums">{isPending || isError ? "—" : card.value}</span>
-      </Button>)}
-    </div>
-
-    <section className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
+  return (
+    <section aria-labelledby="settlement-events-heading" className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="settlement-events-heading" className="text-lg font-semibold">Plazos por evento</h2>
@@ -150,10 +126,10 @@ export function EventSettlementDelays({ reconciliationRevision, onReconcile }: {
         <label className="flex items-center gap-2 text-sm">
           <span className="sr-only">Filtrar plazos por evento</span>
           <select value={filter} onChange={event => {
-            const choice = reportFilters.find(item => item.id === event.target.value);
+            const choice = filters.find(item => item.id === event.target.value);
             if (choice) setFilter(choice.id);
           }} className="min-h-9 max-w-full rounded-md border border-input bg-background px-3 focus-visible:outline-2 focus-visible:outline-ring">
-            {reportFilters.slice().sort((a, b) => Number(b.id === "all") - Number(a.id === "all")).map(item => (
+            {filters.map(item => (
               <option key={item.id} value={item.id}>{item.label} ({events.filter(item.matches).length})</option>
             ))}
           </select>
@@ -231,5 +207,5 @@ export function EventSettlementDelays({ reconciliationRevision, onReconcile }: {
         </div>
       )}
     </section>
-  </section>;
+  );
 }
