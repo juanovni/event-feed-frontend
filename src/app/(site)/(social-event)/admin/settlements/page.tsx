@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Banknote, Percent, Receipt, Wallet } from "lucide-react";
+import { Banknote, Percent, Receipt, Search, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { eventApi } from "@/api/event.api";
 import { useAuthStore } from "@/store";
 import { PayphoneReconciliation } from "./PayphoneReconciliation";
@@ -94,6 +96,116 @@ function money(cents: number, currency: string) {
   return new Intl.NumberFormat("es-EC", { style: "currency", currency }).format(cents / 100);
 }
 
+const salesPageSize = 10;
+const normalizeSearch = (value: string) =>
+  value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+function SaleReconciliation({ sale }: { sale: Sale }) {
+  const reconciled = sale.actualProcessingCents !== null && !sale.processingDifferencePending;
+  const label = sale.processingDifferencePending ? "Diferencia pendiente" : reconciled ? "Conciliado" : "Pendiente";
+
+  return (
+    <div className="space-y-1">
+      <Badge variant="outline" className={reconciled
+        ? "!border-emerald-500/50 bg-emerald-950/30 !text-emerald-300"
+        : "!border-amber-500/50 bg-amber-950/30 !text-amber-300"}>
+        {label}
+      </Badge>
+      {sale.actualProcessingCents !== null && (
+        <p className="text-xs tabular-nums text-muted-foreground">
+          {sale.processingDifferencePending && "Costo registrado · "}{money(sale.actualProcessingCents, sale.currency)}
+        </p>
+      )}
+      {(sale.processingReportReference || sale.processingAdjustmentReason) && (
+        <details className="max-w-64 text-xs text-muted-foreground">
+          <summary className="cursor-pointer focus-visible:outline-2 focus-visible:outline-primary">Ver detalle de conciliación</summary>
+          {sale.processingReportReference && <p className="mt-1 break-words">Reporte · {sale.processingReportReference}</p>}
+          {sale.processingAdjustmentReason && <p className="mt-1 break-words">Ajuste · {sale.processingAdjustmentReason}</p>}
+        </details>
+      )}
+    </div>
+  );
+}
+
+function RecentPaidSales({ sales, loaded }: { sales: Sale[]; loaded: boolean }) {
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const term = normalizeSearch(query.trim());
+  const filtered = term ? sales.filter(sale =>
+    [sale.eventTitle, sale.organizer, sale.paymentAttemptId ?? ""].some(value => normalizeSearch(value).includes(term)),
+  ) : sales;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / salesPageSize));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * salesPageSize;
+  const visible = filtered.slice(start, start + salesPageSize);
+
+  return (
+    <section aria-labelledby="recent-paid-sales-heading" className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="recent-paid-sales-heading" className="text-lg font-semibold">Ventas pagadas recientes</h2>
+          <p className="text-sm text-muted-foreground">Se muestran hasta 100 ventas recientes con registro de comisión.</p>
+        </div>
+        <label className="relative w-full sm:w-64">
+          <span className="sr-only">Buscar evento, organizador o intento de pago</span>
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" value={query} placeholder="Buscar evento o UUID" className="pl-9"
+            onChange={event => { setQuery(event.target.value); setPage(1); }} />
+        </label>
+      </div>
+      {loaded && visible.length === 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {term ? "No hay ventas que coincidan con la búsqueda." : "No hay ventas registradas."}
+        </p>
+      )}
+      {visible.length > 0 && (
+        <>
+          <div tabIndex={0} role="region" aria-label="Tabla de ventas pagadas recientes"
+            className="brand-scrollbar overflow-x-auto rounded-xl border focus-visible:outline-2 focus-visible:outline-primary">
+            <table className="w-full min-w-[860px] text-left text-sm">
+              <thead className="bg-muted/40 text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-4 py-3">Evento</th>
+                  <th scope="col" className="px-4 py-3 text-right">Total</th>
+                  <th scope="col" className="px-4 py-3 text-right">Comisión / IVA</th>
+                  <th scope="col" className="px-4 py-3 text-right">PayPhone calc.</th>
+                  <th scope="col" className="px-4 py-3">Conciliación</th>
+                  <th scope="col" className="px-4 py-3">Intento de pago</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map(sale => (
+                  <tr key={sale.id} className="border-t align-top">
+                    <th scope="row" className="px-4 py-3 font-medium">
+                      {sale.eventTitle}
+                      <span className="block text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">@{sale.organizer}</span>
+                    </th>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{money(sale.buyerTotalCents, sale.currency)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.commissionCents, sale.currency)} / {money(sale.commissionTaxCents, sale.currency)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.estimatedProcessingCents, sale.currency)}</td>
+                    <td className="px-4 py-3"><SaleReconciliation sale={sale} /></td>
+                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                      {sale.paymentAttemptId ? <span className="select-all break-all">{sale.paymentAttemptId}</span> : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <nav aria-label="Paginación de ventas" className="flex flex-wrap items-center justify-between gap-3">
+            <p role="status" className="text-sm text-muted-foreground">{start + 1}–{start + visible.length} de {filtered.length}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Anterior</Button>
+              <span className="text-sm tabular-nums">Página {currentPage} de {pageCount}</span>
+              <Button type="button" variant="outline" size="sm" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Siguiente</Button>
+            </div>
+          </nav>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function SettlementAdminPage() {
   const user = useAuthStore(state => state.user);
   const [reconciliationRevision, setReconciliationRevision] = useState(0);
@@ -155,13 +267,13 @@ export default function SettlementAdminPage() {
               <div key={`${item.organizerId}-${item.currency}`} className="rounded-xl border p-4 space-y-3">
                 <h3 className="flex justify-end"><Badge variant="outline" className="max-w-full whitespace-normal break-all">{item.organizerName}</Badge></h3>
                 <dl className="space-y-2 text-sm">
-                  <div className="flex justify-between gap-3"><dt>Entradas vendidas</dt><dd>{item.ticketsSold}</dd></div>
-                  <div className="flex justify-between gap-3"><dt>Total pagado por compradores</dt><dd>{money(item.salesCents, item.currency)}</dd></div>
-                  <div className="flex justify-between gap-3"><dt>Recibido directamente por SmartPay</dt><dd className="shrink-0">{money(item.directTransferCents, item.currency)}</dd></div>
-                  <div className="flex justify-between gap-3"><dt>Comisión de TheNextTicket sin IVA</dt><dd>{money(item.commissionCents, item.currency)}</dd></div>
-                  {item.payphoneCostCents !== undefined && <div className="flex justify-between gap-3"><dt>Costo de PayPhone</dt><dd className="shrink-0">{money(item.payphoneCostCents, item.currency)}</dd></div>}
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Entradas vendidas</dt><dd>{item.ticketsSold}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total pagado por compradores</dt><dd>{money(item.salesCents, item.currency)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Recibido directamente por SmartPay</dt><dd className="shrink-0">{money(item.directTransferCents, item.currency)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Comisión de TheNextTicket sin IVA</dt><dd>{money(item.commissionCents, item.currency)}</dd></div>
+                  {item.payphoneCostCents !== undefined && <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Costo de PayPhone</dt><dd className="shrink-0">{money(item.payphoneCostCents, item.currency)}</dd></div>}
                   <div className="flex items-baseline justify-between gap-3 border-t pt-3 font-semibold">
-                    <dt className="text-white">Liquidación calculada</dt>
+                    <dt className="text-base text-white sm:text-lg">Liquidación calculada</dt>
                     <dd className="shrink-0 text-xl font-bold tabular-nums text-primary sm:text-2xl">{money(item.estimatedPayoutCents, item.currency)}</dd>
                   </div>
                 </dl>
@@ -174,29 +286,7 @@ export default function SettlementAdminPage() {
           </div>
         </section>
       </div>
-      <section className="rounded-2xl border bg-card p-6 space-y-4">
-        <div><h2 className="text-lg font-semibold">Ventas pagadas</h2><p className="text-sm text-muted-foreground">Se muestran hasta 100 ventas recientes con registro de comisión.</p></div>
-        {loaded && !sales.length && !error && <p className="text-sm text-muted-foreground">No hay ventas registradas.</p>}
-        <div className="space-y-3">
-          {sales.map(sale => (
-            <div key={sale.id} className="rounded-xl border p-4 space-y-3">
-              <div className="flex flex-wrap justify-between gap-2">
-                <div><p className="font-medium">{sale.eventTitle}</p><p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">@{sale.organizer}</p></div>
-                <p className="font-semibold">{money(sale.buyerTotalCents, sale.currency)}</p>
-              </div>
-              <div className="grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">
-                <p>Comisión: {money(sale.commissionCents, sale.currency)}</p>
-                <p>IVA de comisión: {money(sale.commissionTaxCents, sale.currency)}</p>
-                <p>PayPhone calculado: {money(sale.estimatedProcessingCents, sale.currency)}</p>
-                <p>PayPhone conciliado: {sale.processingDifferencePending ? "Diferencia pendiente" : sale.actualProcessingCents === null ? "Pendiente" : money(sale.actualProcessingCents, sale.currency)}</p>
-              </div>
-              {sale.paymentAttemptId && <p className="break-all text-sm text-muted-foreground">Intento de pago: {sale.paymentAttemptId}</p>}
-              {sale.processingReportReference && <p className="break-words text-sm text-muted-foreground">Reporte: {sale.processingReportReference}</p>}
-              {sale.processingAdjustmentReason && <p className="break-words text-sm text-muted-foreground">Ajuste: {sale.processingAdjustmentReason}</p>}
-            </div>
-          ))}
-        </div>
-      </section>
+      <RecentPaidSales sales={sales} loaded={loaded} />
     </main>
   );
 }
