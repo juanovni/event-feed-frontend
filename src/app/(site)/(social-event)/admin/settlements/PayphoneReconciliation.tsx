@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FileUp } from "lucide-react";
 import { isAxiosError } from "axios";
 import { eventApi } from "@/api/event.api";
 import { Badge } from "@/components/ui/badge";
@@ -30,9 +31,10 @@ function parseReport(report: string): Entry[] {
   if (!lines.length || lines.length > 500) throw new Error("Pega entre 1 y 500 transacciones por lote.");
   const references = new Set<string>();
   return lines.map((line, index) => {
-    const [id, amount, extra] = line.split(/[\t;]/).map(value => value.trim());
+    const columns = line.split(/[\t;]/.test(line) ? /[\t;]/ : ",");
+    const [id, amount, extra] = columns.map(value => value.trim());
     if (extra !== undefined || !id || id.length > 120 || !/^\d{1,8}(?:[.,]\d{1,2})?$/.test(amount ?? "")) {
-      throw new Error(`Revisa la fila ${index + 1}. Usa ID de transacción y costo total separados por tabulador o punto y coma.`);
+      throw new Error(`Revisa la fila ${index + 1}. Usa ID de transacción y costo total separados por coma, tabulador o punto y coma.`);
     }
     if (references.has(id)) throw new Error(`La transacción de la fila ${index + 1} está repetida.`);
     references.add(id);
@@ -40,6 +42,8 @@ function parseReport(report: string): Entry[] {
     return { transactionId: id, actualProcessingCents: Number(whole) * 100 + Number(fraction.padEnd(2, "0")) };
   });
 }
+
+const currency = "USD";
 
 const money = (amount: number, currency: string) =>
   new Intl.NumberFormat("es-EC", { style: "currency", currency }).format(amount / 100);
@@ -52,6 +56,8 @@ export function PayphoneReconciliation({ initialEventId = "", onUpdated }: { ini
   const [events, setEvents] = useState<EventOption[]>([]);
   const [eventId, setEventId] = useState(initialEventId);
   const [mode, setMode] = useState<"excel" | "manual">("excel");
+  const [file, setFile] = useState<File>();
+  const [dragging, setDragging] = useState(false);
   const [reference, setReference] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const [batch, setBatch] = useState<Batch>();
@@ -74,20 +80,31 @@ export function PayphoneReconciliation({ initialEventId = "", onUpdated }: { ini
     setError("");
   }
 
+  function selectFile(files: FileList | null) {
+    clearResults();
+    setFile(undefined);
+    if (!files?.length) return;
+    const selected = files[0];
+    if (files.length !== 1 || !/\.xlsx$/i.test(selected.name) || !selected.size || selected.size > 2 * 1024 * 1024) {
+      setError("Selecciona un solo archivo .xlsx de hasta 2 MB.");
+      return;
+    }
+    setFile(selected);
+    setReference(previous => previous.trim() ? previous : selected.name.slice(0, 120));
+  }
+
   const batchPath = (scope: { eventId: string; currency: string }) =>
     `/settlements/admin/events/${encodeURIComponent(scope.eventId)}/settlements/${encodeURIComponent(scope.currency)}/payphone-reconciliation`;
 
   async function previewReport(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !eventId) return;
+    if (busy || !eventId || !reference.trim() || (mode === "excel" && !file)) return;
     const form = new FormData(event.currentTarget);
-    const currency = String(form.get("currency")).trim().toUpperCase();
     const reportReference = reference.trim();
     clearResults();
     setBusy(true);
     try {
-      const file = form.get("excel");
-      const { entries, ignored } = mode === "excel" && file instanceof File
+      const { entries, ignored } = mode === "excel" && file
         ? await readPayphoneGlobalReport(file, currency)
         : { entries: parseReport(String(form.get("report") ?? "")), ignored: 0 };
       const scope = { eventId, currency };
@@ -142,43 +159,61 @@ export function PayphoneReconciliation({ initialEventId = "", onUpdated }: { ini
     }
   }
 
-  return <section className="space-y-4 rounded-2xl border bg-card p-6" aria-labelledby="payphone-batch-heading">
+  return <section className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 sm:p-6" aria-labelledby="payphone-batch-heading">
     <div>
       <h2 id="payphone-batch-heading" tabIndex={-1} className="text-lg font-semibold">Conciliación por lote de PayPhone</h2>
       <p className="text-sm text-muted-foreground">Revisa las ventas del Reporte global antes de conciliar.</p>
     </div>
-    <div role="group" aria-label="Formato del reporte" className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" aria-pressed={mode === "excel"} className={mode === "excel" ? "border-primary text-primary" : undefined} disabled={busy}
+    <div role="group" aria-label="Formato del reporte" className="inline-flex flex-wrap gap-1 rounded-lg border bg-background p-1">
+      <Button type="button" variant="ghost" aria-pressed={mode === "excel"} className={mode === "excel" ? "brand-button brand-button-motion" : undefined} disabled={busy}
         onClick={() => { clearResults(); setMode("excel"); }}>Subir Excel</Button>
-      <Button type="button" variant="outline" aria-pressed={mode === "manual"} className={mode === "manual" ? "border-primary text-primary" : undefined} disabled={busy}
+      <Button type="button" variant="ghost" aria-pressed={mode === "manual"} className={mode === "manual" ? "brand-button brand-button-motion" : undefined} disabled={busy}
         onClick={() => { clearResults(); setMode("manual"); }}>Pegar transacciones</Button>
     </div>
-    <form onSubmit={previewReport} onChange={clearResults} className="space-y-4">
-      <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+    <form onSubmit={previewReport} className="space-y-4">
+      <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr]">
         <label className="grid gap-1 text-sm">Evento
-          <select required value={eventId} onChange={event => setEventId(event.target.value)}
+          <select required value={eventId} onChange={event => { clearResults(); setEventId(event.target.value); }}
             className="min-h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 focus-visible:outline-2 focus-visible:outline-ring">
             <option value="">Selecciona un evento</option>
             {events.map(event => <option key={event.id} value={event.id}>{event.title}{event.user ? ` · @${event.user.username}` : ""}</option>)}
           </select>
         </label>
-        <label className="grid gap-1 text-sm">Moneda<Input name="currency" defaultValue="USD" required maxLength={3} pattern="[A-Za-z]{3}" /></label>
-        <label className="grid gap-1 text-sm sm:col-span-2">Referencia del reporte<Input name="reference" value={reference} onChange={event => setReference(event.target.value)} required maxLength={120} /></label>
-        {mode === "excel" ? <label className="grid gap-1 text-sm sm:col-span-2">
-          Reporte global de PayPhone
-          <Input type="file" name="excel" required accept=".xlsx" aria-describedby="payphone-excel-format"
-            onChange={event => {
-              if (!reference && event.target.files?.[0]) setReference(event.target.files[0].name.slice(0, 120));
-            }} />
-          <span id="payphone-excel-format" className="text-muted-foreground">Archivo .xlsx de hasta 2 MB. Se incluyen ingresos e-commerce aprobados en la moneda seleccionada.</span>
-        </label> : <label className="grid gap-1 text-sm sm:col-span-2">
-          Transacciones y costos
-          <textarea name="report" required maxLength={75000} rows={5} placeholder="123456;0,13" aria-describedby="payphone-report-format"
-            className="brand-scrollbar rounded-md border border-input bg-background p-3 font-mono focus-visible:outline-2 focus-visible:outline-ring" />
-          <span id="payphone-report-format" className="text-muted-foreground">Una fila por venta, sin encabezado: ID de transacción y costo total de PayPhone incluido el IVA. Separa las columnas con tabulador o punto y coma.</span>
+        <label className="grid gap-1 text-sm">Moneda<Input value={currency} disabled /></label>
+        <label className="grid gap-1 text-sm sm:col-span-2">Referencia del reporte
+          <Input name="reference" placeholder="Ej: Lote-Payphone-Dic16" value={reference} required maxLength={120}
+            onChange={event => { clearResults(); setReference(event.target.value); }} />
+        </label>
+        {mode === "excel" ? <div className="min-w-0 space-y-1 text-sm sm:col-span-2">
+          <label htmlFor="payphone-report-file" className="block">Reporte global de PayPhone</label>
+          <div className={`relative flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed bg-background px-4 py-5 text-center focus-within:ring-2 focus-within:ring-primary ${dragging ? "border-primary" : "border-input"}`}
+            onDragOver={event => { event.preventDefault(); if (!busy) setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => {
+              event.preventDefault();
+              setDragging(false);
+              if (!busy) selectFile(event.dataTransfer.files);
+            }}>
+            <input id="payphone-report-file" type="file" accept=".xlsx" className="absolute inset-0 size-full cursor-pointer opacity-0"
+              aria-describedby="payphone-excel-format payphone-file-name" onChange={event => {
+                selectFile(event.currentTarget.files);
+                event.currentTarget.value = "";
+              }} />
+            <FileUp aria-hidden="true" className="size-5 text-primary" />
+            <span className="font-medium">Seleccionar archivo .xlsx o arrastrar aquí</span>
+            <span id="payphone-excel-format" className="text-xs text-muted-foreground">Archivo .xlsx de hasta 2 MB. Se incluyen ingresos e-commerce aprobados en USD.</span>
+            <span id="payphone-file-name" aria-live="polite" className="max-w-full break-all text-sm text-primary">{file?.name}</span>
+          </div>
+        </div> : <label className="grid gap-1 text-sm sm:col-span-2">
+          IDs de transacción PayPhone y costos (CSV)
+          <textarea name="report" required maxLength={75000} rows={5} placeholder={"94560823, 0.06\n94560824, 0.13"} aria-describedby="payphone-report-format"
+            onChange={clearResults} className="brand-scrollbar min-w-0 rounded-md border border-input bg-background p-3 font-mono focus-visible:outline-2 focus-visible:outline-ring" />
+          <span id="payphone-report-format" className="text-xs text-muted-foreground">Selecciona el evento y escribe una referencia. Pega el ID del Reporte global y el costo total con IVA, una fila por venta y sin encabezado. Se admite coma, tabulador o punto y coma.</span>
         </label>}
       </fieldset>
-      <Button type="submit" className="brand-button brand-button-motion" disabled={busy || !eventId}>Ver vista previa</Button>
+      <div className="flex justify-end border-t pt-3">
+        <Button type="submit" className="brand-button brand-button-motion" disabled={busy || !eventId || !reference.trim() || (mode === "excel" && !file)}>Ver vista previa</Button>
+      </div>
     </form>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {preview && <section aria-labelledby="payphone-preview-heading" className="space-y-3">
@@ -193,7 +228,7 @@ export function PayphoneReconciliation({ initialEventId = "", onUpdated }: { ini
           {row.status === "difference" && <span>Costo registrado o calculado · {money(row.expectedProcessingCents, preview.currency)}</span>}
         </li>)}
       </ul>
-      <Button type="button" className="brand-button" disabled={busy || !preview.results.some(row => row.status === "reconciled" || row.status === "difference")}
+      <Button type="button" className="brand-button brand-button-motion" disabled={busy || !preview.results.some(row => row.status === "reconciled" || row.status === "difference")}
         onClick={() => void applyPreview()}>Conciliar coincidencias</Button>
     </section>}
     {batch && <div className="space-y-3">

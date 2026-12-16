@@ -35,6 +35,7 @@ type OrganizerSummary = {
   estimatedPayoutCents: number;
   reconciledPayoutCents: number | null;
   pendingFees: number;
+  payphoneCostCents?: number;
 };
 
 type CurrencyMetrics = {
@@ -140,33 +141,39 @@ export default function SettlementAdminPage() {
         setReconciliationEvent(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
         requestAnimationFrame(() => document.getElementById("payphone-batch-heading")?.focus());
       }} />
-      <PayphoneReconciliation key={reconciliationEvent?.revision ?? 0} initialEventId={reconciliationEvent?.id} onUpdated={async () => { setReconciliationRevision(previous => previous + 1); await load(); }} />
-      <section className="rounded-2xl border bg-card p-6 space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold">Resumen por organizador</h2>
-          <p className="text-sm text-muted-foreground">Incluye ventas pagadas con registro de comisión. Las cantidades calculadas aún no descuentan transferencias ni devoluciones.</p>
-        </div>
-        {legacyCount > 0 && <p className="rounded-lg bg-muted p-3 text-sm">{legacyCount} compras pagadas anteriores no tienen registro de comisión y requieren conciliación.</p>}
-        {loaded && summary.length === 0 && <p className="text-sm text-muted-foreground">No hay ventas registradas para resumir.</p>}
-        <div className="grid gap-4 lg:grid-cols-2">
-          {summary.map(item => (
-            <div key={`${item.organizerId}-${item.currency}`} className="rounded-xl border p-4 space-y-3">
-              <h3 className="font-semibold">{item.organizerName}</h3>
-              <dl className="space-y-2 text-sm">
-                <div className="flex justify-between gap-3"><dt>Entradas vendidas</dt><dd>{item.ticketsSold}</dd></div>
-                <div className="flex justify-between gap-3"><dt>Total pagado por compradores</dt><dd>{money(item.salesCents, item.currency)}</dd></div>
-                <div className="flex justify-between gap-3"><dt>Recibido directamente por SmartPay</dt><dd className="shrink-0">{money(item.directTransferCents, item.currency)}</dd></div>
-                <div className="flex justify-between gap-3"><dt>Comisión de TheNextTicket sin IVA</dt><dd>{money(item.commissionCents, item.currency)}</dd></div>
-                <div className="flex justify-between gap-3 border-t pt-2 font-semibold"><dt>Liquidación acumulada antes de desembolsos y devoluciones</dt><dd className="shrink-0">{money(item.estimatedPayoutCents, item.currency)}</dd></div>
-              </dl>
-              <p className="text-xs text-muted-foreground">
-                {item.pendingFees > 0 ? `${item.pendingFees} venta(s) con costo de PayPhone pendiente de conciliar.` : "Costos de PayPhone conciliados."}
-                {" "}La comisión mostrada es ingreso bruto, antes de otros gastos.
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <PayphoneReconciliation key={reconciliationEvent?.revision ?? 0} initialEventId={reconciliationEvent?.id} onUpdated={async () => { setReconciliationRevision(previous => previous + 1); await load(); }} />
+        <section className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
+          <div>
+            <h2 className="text-lg font-semibold">Resumen por organizador</h2>
+            <p className="text-sm text-muted-foreground">Incluye ventas pagadas con registro de comisión.</p>
+          </div>
+          {legacyCount > 0 && <p className="rounded-lg bg-muted p-3 text-sm">{legacyCount} compras pagadas anteriores no tienen registro de comisión y requieren conciliación.</p>}
+          {loaded && summary.length === 0 && <p className="text-sm text-muted-foreground">No hay ventas registradas para resumir.</p>}
+          <div className="grid gap-4">
+            {summary.map(item => (
+              <div key={`${item.organizerId}-${item.currency}`} className="rounded-xl border p-4 space-y-3">
+                <h3 className="flex justify-end"><Badge variant="outline" className="max-w-full whitespace-normal break-all">{item.organizerName}</Badge></h3>
+                <dl className="space-y-2 text-sm">
+                  <div className="flex justify-between gap-3"><dt>Entradas vendidas</dt><dd>{item.ticketsSold}</dd></div>
+                  <div className="flex justify-between gap-3"><dt>Total pagado por compradores</dt><dd>{money(item.salesCents, item.currency)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt>Recibido directamente por SmartPay</dt><dd className="shrink-0">{money(item.directTransferCents, item.currency)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt>Comisión de TheNextTicket sin IVA</dt><dd>{money(item.commissionCents, item.currency)}</dd></div>
+                  {item.payphoneCostCents !== undefined && <div className="flex justify-between gap-3"><dt>Costo de PayPhone</dt><dd className="shrink-0">{money(item.payphoneCostCents, item.currency)}</dd></div>}
+                  <div className="flex items-baseline justify-between gap-3 border-t pt-3 font-semibold">
+                    <dt className="text-white">Liquidación calculada</dt>
+                    <dd className="shrink-0 text-xl font-bold tabular-nums text-primary sm:text-2xl">{money(item.estimatedPayoutCents, item.currency)}</dd>
+                  </div>
+                </dl>
+                <p className="text-xs text-muted-foreground">
+                  {item.pendingFees > 0 ? `${item.pendingFees} venta(s) con costo de PayPhone pendiente de conciliar.` : "Costos de PayPhone conciliados."}
+                  {" "}La liquidación se calcula antes de desembolsos y devoluciones. La comisión mostrada es ingreso bruto.
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
       <section className="rounded-2xl border bg-card p-6 space-y-4">
         <div><h2 className="text-lg font-semibold">Ventas pagadas</h2><p className="text-sm text-muted-foreground">Se muestran hasta 100 ventas recientes con registro de comisión.</p></div>
         {loaded && !sales.length && !error && <p className="text-sm text-muted-foreground">No hay ventas registradas.</p>}
