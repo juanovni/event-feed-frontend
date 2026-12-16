@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Banknote, Percent, Receipt, Search, Wallet } from "lucide-react";
+import { Banknote, Copy, Percent, Receipt, Search, Wallet } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ type Sale = {
   actualProcessingCents: number | null;
   processingDifferencePending?: boolean;
   paymentAttemptId?: string | null;
+  payphoneTransactionId?: string | null;
   processingReportReference?: string | null;
   processingAdjustmentReason?: string | null;
   currency: string;
@@ -127,12 +129,21 @@ function SaleReconciliation({ sale }: { sale: Sale }) {
   );
 }
 
+async function copyPayphoneId(transactionId: string) {
+  try {
+    await navigator.clipboard.writeText(transactionId);
+    toast.success("ID de PayPhone copiado");
+  } catch {
+    toast.error("No se pudo copiar el ID. Puedes seleccionar el texto y copiarlo manualmente.");
+  }
+}
+
 function RecentPaidSales({ sales, loaded }: { sales: Sale[]; loaded: boolean }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const term = normalizeSearch(query.trim());
   const filtered = term ? sales.filter(sale =>
-    [sale.eventTitle, sale.organizer, sale.paymentAttemptId ?? ""].some(value => normalizeSearch(value).includes(term)),
+    [sale.eventTitle, sale.organizer, sale.paymentAttemptId ?? "", sale.payphoneTransactionId ?? ""].some(value => normalizeSearch(value).includes(term)),
   ) : sales;
   const pageCount = Math.max(1, Math.ceil(filtered.length / salesPageSize));
   const currentPage = Math.min(page, pageCount);
@@ -147,9 +158,9 @@ function RecentPaidSales({ sales, loaded }: { sales: Sale[]; loaded: boolean }) 
           <p className="text-sm text-muted-foreground">Se muestran hasta 100 ventas recientes con registro de comisión.</p>
         </div>
         <label className="relative w-full sm:w-64">
-          <span className="sr-only">Buscar evento, organizador o intento de pago</span>
+          <span className="sr-only">Buscar evento, organizador o identificador de pago</span>
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input type="search" value={query} placeholder="Buscar evento o UUID" className="pl-9"
+          <Input type="search" value={query} placeholder="Buscar evento o ID de pago" className="pl-9"
             onChange={event => { setQuery(event.target.value); setPage(1); }} />
         </label>
       </div>
@@ -170,25 +181,41 @@ function RecentPaidSales({ sales, loaded }: { sales: Sale[]; loaded: boolean }) 
                   <th scope="col" className="px-4 py-3 text-right">Comisión / IVA</th>
                   <th scope="col" className="px-4 py-3 text-right">PayPhone calc.</th>
                   <th scope="col" className="px-4 py-3">Conciliación</th>
-                  <th scope="col" className="px-4 py-3">Intento de pago</th>
+                  <th scope="col" className="px-4 py-3">Intento de pago / PayPhone</th>
                 </tr>
               </thead>
               <tbody>
-                {visible.map(sale => (
-                  <tr key={sale.id} className="border-t align-top">
-                    <th scope="row" className="px-4 py-3 font-medium">
-                      {sale.eventTitle}
-                      <span className="block text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">@{sale.organizer}</span>
-                    </th>
-                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{money(sale.buyerTotalCents, sale.currency)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.commissionCents, sale.currency)} / {money(sale.commissionTaxCents, sale.currency)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.estimatedProcessingCents, sale.currency)}</td>
-                    <td className="px-4 py-3"><SaleReconciliation sale={sale} /></td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                      {sale.paymentAttemptId ? <span className="select-all break-all">{sale.paymentAttemptId}</span> : "—"}
-                    </td>
-                  </tr>
-                ))}
+                {visible.map(sale => {
+                  const { payphoneTransactionId } = sale;
+                  return (
+                    <tr key={sale.id} className="border-t align-top">
+                      <th scope="row" className="px-4 py-3 font-medium">
+                        {sale.eventTitle}
+                        <span className="block text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">@{sale.organizer}</span>
+                      </th>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{money(sale.buyerTotalCents, sale.currency)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.commissionCents, sale.currency)} / {money(sale.commissionTaxCents, sale.currency)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.estimatedProcessingCents, sale.currency)}</td>
+                      <td className="px-4 py-3"><SaleReconciliation sale={sale} /></td>
+                      <td className="space-y-1 px-4 py-3 text-xs">
+                        <p className="text-muted-foreground">
+                          <span>Intento · </span>
+                          {sale.paymentAttemptId ? <code className="select-all break-all">{sale.paymentAttemptId}</code> : "—"}
+                        </p>
+                        {payphoneTransactionId && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span>PayPhone · <code className="select-all break-all">{payphoneTransactionId}</code></span>
+                            <Button type="button" variant="outline" size="sm"
+                              aria-label={`Copiar ID de PayPhone ${payphoneTransactionId}`}
+                              onClick={() => void copyPayphoneId(payphoneTransactionId)}>
+                              <Copy aria-hidden="true" /> Copiar ID
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

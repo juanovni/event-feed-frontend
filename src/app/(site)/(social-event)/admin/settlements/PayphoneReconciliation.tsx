@@ -208,7 +208,7 @@ export function PayphoneReconciliation({ initialEventId = "", onUpdated }: { ini
           IDs de transacción PayPhone y costos (CSV)
           <textarea name="report" required maxLength={75000} rows={5} placeholder={"94560823, 0.06\n94560824, 0.13"} aria-describedby="payphone-report-format"
             onChange={clearResults} className="brand-scrollbar min-w-0 rounded-md border border-input bg-background p-3 font-mono focus-visible:outline-2 focus-visible:outline-ring" />
-          <span id="payphone-report-format" className="text-xs text-muted-foreground">Selecciona el evento y escribe una referencia. Pega el ID del Reporte global y el costo total con IVA, una fila por venta y sin encabezado. Se admite coma, tabulador o punto y coma.</span>
+          <span id="payphone-report-format" className="text-xs text-muted-foreground">Selecciona el evento y escribe una referencia. Copia el ID de PayPhone desde Ventas pagadas recientes o el Reporte global y agrega el costo total con IVA, una fila por venta y sin encabezado. Se admite coma, tabulador o punto y coma.</span>
         </label>}
       </fieldset>
       <div className="flex justify-end border-t pt-3">
