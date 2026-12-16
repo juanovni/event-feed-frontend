@@ -312,10 +312,15 @@ export default function SalesPage() {
                       </>}
                     </> : <>
                       <p className="text-muted-foreground">
-                        PayPhone {sale.processingDifferencePending ? "· diferencia pendiente de conciliar" : sale.actualProcessingCents === null ? "calculado · pendiente de conciliar" : "conciliado"}: {money(sale.actualProcessingCents ?? sale.estimatedProcessingCents, sale.currency)}
+                        {sale.actualProcessingCents === null ? "Costo PayPhone estimado" : sale.processingDifferencePending ? "Costo PayPhone registrado" : "Costo PayPhone confirmado"} · {money(sale.actualProcessingCents ?? sale.estimatedProcessingCents, sale.currency)}
                       </p>
+                      {sale.processingDifferencePending ? (
+                        <p className="text-muted-foreground">Diferencia pendiente de conciliar</p>
+                      ) : sale.actualProcessingCents === null && (
+                        <p className="text-muted-foreground">Pendiente de conciliar</p>
+                      )}
                       {sale.processingRate !== undefined && sale.processingTaxRate !== undefined &&
-                        <p className="text-muted-foreground">Tarifa de la compra: {formatRate.format(sale.processingRate)} + IVA del {formatRate.format(sale.processingTaxRate)} sobre la tarifa</p>}
+                        <p className="text-muted-foreground">Tarifa aplicada · {formatRate.format(sale.processingRate)} del monto cobrado + {formatRate.format(sale.processingTaxRate)} de IVA sobre esa comisión</p>}
                       {sale.organizerMinimumCents != null && <p>Neto después de IVA de entradas: {money((sale.reconciledOrganizerCents ?? sale.estimatedOrganizerCents) - (sale.taxCents ?? 0), sale.currency)}</p>}
                       {sale.processingAdjustmentReason && <p className="break-words text-muted-foreground">Ajuste frente a {money(sale.estimatedProcessingCents, sale.currency)} calculados: {sale.processingAdjustmentReason}</p>}
                     </>}

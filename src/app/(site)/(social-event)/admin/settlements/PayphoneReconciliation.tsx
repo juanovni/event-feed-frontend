@@ -6,19 +6,22 @@ import { eventApi } from "@/api/event.api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { readPayphoneGlobalReport, type PayphoneReportEntry as Entry } from "./payphone-global-report";
 
 type EventOption = { id: string; title: string; user: { username: string } | null };
-type Entry = { transactionId: string; actualProcessingCents: number };
 type Result = Entry & (
-  { status: "reconciled" | "already_reconciled" | "not_found" } |
+  { status: "reconciled" | "already_reconciled" | "out_of_scope" | "not_found" } |
   { status: "difference"; settlementId: string; expectedProcessingCents: number; reportReference: string }
 );
 type Batch = { reference: string; currency: string; results: Result[] };
 
+type Preview = Batch & { eventId: string; entries: Entry[]; previewToken: string; ignored: number };
+
 const labels = {
   reconciled: "Conciliada",
   already_reconciled: "Ya conciliada",
-  not_found: "Fuera del corte o sin coincidencia",
+  out_of_scope: "Fuera del evento o moneda",
+  not_found: "Sin compra coincidente",
   difference: "Diferencia",
 } as const;
 
@@ -48,6 +51,9 @@ function errorMessage(error: unknown, fallback: string) {
 export function PayphoneReconciliation({ onUpdated }: { onUpdated: () => Promise<void> }) {
   const [events, setEvents] = useState<EventOption[]>([]);
   const [eventId, setEventId] = useState("");
+  const [mode, setMode] = useState<"excel" | "manual">("excel");
+  const [reference, setReference] = useState("");
+  const [preview, setPreview] = useState<Preview>();
   const [batch, setBatch] = useState<Batch>();
   const [adjustment, setAdjustment] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,22 +67,54 @@ export function PayphoneReconciliation({ onUpdated }: { onUpdated: () => Promise
     return () => controller.abort();
   }, []);
 
-  async function reconcile(event: React.FormEvent<HTMLFormElement>) {
+  function clearResults() {
+    setPreview(undefined);
+    setBatch(undefined);
+    setAdjustment("");
+    setError("");
+  }
+
+  const batchPath = (scope: { eventId: string; currency: string }) =>
+    `/settlements/admin/events/${encodeURIComponent(scope.eventId)}/settlements/${encodeURIComponent(scope.currency)}/payphone-reconciliation`;
+
+  async function previewReport(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !eventId) return;
     const form = new FormData(event.currentTarget);
     const currency = String(form.get("currency")).trim().toUpperCase();
-    const reference = String(form.get("reference")).trim();
+    const reportReference = reference.trim();
+    clearResults();
+    setBusy(true);
+    try {
+      const file = form.get("excel");
+      const { entries, ignored } = mode === "excel" && file instanceof File
+        ? await readPayphoneGlobalReport(file, currency)
+        : { entries: parseReport(String(form.get("report") ?? "")), ignored: 0 };
+      const scope = { eventId, currency };
+      const { data } = await eventApi.post<{ results: Result[]; previewToken: string }>(
+        batchPath(scope) + "/preview", { reference: reportReference, entries },
+      );
+      setPreview({ ...scope, reference: reportReference, entries, ignored, ...data });
+    } catch (cause) {
+      setError(errorMessage(cause, "No se pudo generar la vista previa."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyPreview() {
+    if (!preview || busy) return;
+    const { entries, previewToken, reference, currency } = preview;
     setError("");
     setBusy(true);
     try {
-      const entries = parseReport(String(form.get("report")));
-      const { data } = await eventApi.post<Result[]>(`/settlements/admin/events/${encodeURIComponent(eventId)}/settlements/${encodeURIComponent(currency)}/payphone-reconciliation`, { reference, entries });
+      const { data } = await eventApi.post<Result[]>(batchPath(preview), { reference, entries, previewToken });
       setBatch({ reference, currency, results: data });
-      setAdjustment("");
+      setPreview(undefined);
       await onUpdated();
     } catch (cause) {
-      setError(errorMessage(cause, "No se pudo conciliar el reporte."));
+      setPreview(undefined);
+      setError(errorMessage(cause, "No se pudo conciliar el reporte. Genera una nueva vista previa."));
     } finally {
       setBusy(false);
     }
@@ -107,29 +145,57 @@ export function PayphoneReconciliation({ onUpdated }: { onUpdated: () => Promise
   return <section className="space-y-4 rounded-2xl border bg-card p-6" aria-labelledby="payphone-batch-heading">
     <div>
       <h2 id="payphone-batch-heading" className="text-lg font-semibold">Conciliación por lote de PayPhone</h2>
-      <p className="text-sm text-muted-foreground">Pega las transacciones del reporte de PayPhone. Se concilian las coincidencias y se muestran las diferencias para revisión.</p>
+      <p className="text-sm text-muted-foreground">Revisa las ventas del Reporte global antes de conciliar.</p>
     </div>
-    <form onSubmit={reconcile} className="space-y-4">
+    <div role="group" aria-label="Formato del reporte" className="flex flex-wrap gap-2">
+      <Button type="button" variant="outline" aria-pressed={mode === "excel"} className={mode === "excel" ? "border-primary text-primary" : undefined} disabled={busy}
+        onClick={() => { clearResults(); setMode("excel"); }}>Subir Excel</Button>
+      <Button type="button" variant="outline" aria-pressed={mode === "manual"} className={mode === "manual" ? "border-primary text-primary" : undefined} disabled={busy}
+        onClick={() => { clearResults(); setMode("manual"); }}>Pegar transacciones</Button>
+    </div>
+    <form onSubmit={previewReport} onChange={clearResults} className="space-y-4">
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">Evento
-          <select required value={eventId} onChange={event => { setEventId(event.target.value); setBatch(undefined); setAdjustment(""); }}
+          <select required value={eventId} onChange={event => setEventId(event.target.value)}
             className="min-h-9 rounded-md border border-input bg-background px-3 focus-visible:outline-2 focus-visible:outline-ring">
             <option value="">Selecciona un evento</option>
             {events.map(event => <option key={event.id} value={event.id}>{event.title}{event.user ? ` · @${event.user.username}` : ""}</option>)}
           </select>
         </label>
         <label className="grid gap-1 text-sm">Moneda<Input name="currency" defaultValue="USD" required maxLength={3} pattern="[A-Za-z]{3}" /></label>
-        <label className="grid gap-1 text-sm sm:col-span-2">Referencia del reporte<Input name="reference" required maxLength={120} /></label>
-        <label className="grid gap-1 text-sm sm:col-span-2">
+        <label className="grid gap-1 text-sm sm:col-span-2">Referencia del reporte<Input name="reference" value={reference} onChange={event => setReference(event.target.value)} required maxLength={120} /></label>
+        {mode === "excel" ? <label className="grid gap-1 text-sm sm:col-span-2">
+          Reporte global de PayPhone
+          <Input type="file" name="excel" required accept=".xlsx" aria-describedby="payphone-excel-format"
+            onChange={event => {
+              if (!reference && event.target.files?.[0]) setReference(event.target.files[0].name.slice(0, 120));
+            }} />
+          <span id="payphone-excel-format" className="text-muted-foreground">Archivo .xlsx de hasta 2 MB. Se incluyen ingresos e-commerce aprobados en la moneda seleccionada.</span>
+        </label> : <label className="grid gap-1 text-sm sm:col-span-2">
           Transacciones y costos
           <textarea name="report" required maxLength={75000} rows={5} placeholder="123456;0,13" aria-describedby="payphone-report-format"
             className="brand-scrollbar rounded-md border border-input bg-background p-3 font-mono focus-visible:outline-2 focus-visible:outline-ring" />
           <span id="payphone-report-format" className="text-muted-foreground">Una fila por venta, sin encabezado: ID de transacción y costo total de PayPhone incluido el IVA. Separa las columnas con tabulador o punto y coma.</span>
-        </label>
+        </label>}
       </fieldset>
-      <Button type="submit" className="brand-button brand-button-motion" disabled={busy || !eventId}>Conciliar coincidencias</Button>
+      <Button type="submit" className="brand-button brand-button-motion" disabled={busy || !eventId}>Ver vista previa</Button>
     </form>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {preview && <section aria-labelledby="payphone-preview-heading" className="space-y-3">
+      <h3 id="payphone-preview-heading" className="font-semibold">Vista previa del lote</h3>
+      <p role="status" className="text-sm">Coincidencias {preview.results.filter(row => row.status === "reconciled").length} · Diferencias {preview.results.filter(row => row.status === "difference").length} · Fuera del evento o moneda {preview.results.filter(row => row.status === "out_of_scope").length} · Sin compra coincidente {preview.results.filter(row => row.status === "not_found").length} · Ya conciliadas {preview.results.filter(row => row.status === "already_reconciled").length}</p>
+      {preview.ignored > 0 && <p className="text-sm text-muted-foreground">Filas omitidas por estado, tipo de operación, tipo de transacción o moneda · {preview.ignored}</p>}
+      <ul className="brand-scrollbar max-h-96 space-y-2 overflow-y-auto">
+        {preview.results.map(row => <li key={row.transactionId} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+          <span className="break-all font-mono">{row.transactionId}</span>
+          <Badge variant="outline">{row.status === "reconciled" ? "Coincidencia" : labels[row.status]}</Badge>
+          <span>Reporte · {money(row.actualProcessingCents, preview.currency)}</span>
+          {row.status === "difference" && <span>Costo registrado o calculado · {money(row.expectedProcessingCents, preview.currency)}</span>}
+        </li>)}
+      </ul>
+      <Button type="button" className="brand-button" disabled={busy || !preview.results.some(row => row.status === "reconciled" || row.status === "difference")}
+        onClick={() => void applyPreview()}>Conciliar coincidencias</Button>
+    </section>}
     {batch && <div className="space-y-3">
       <p role="status" className="text-sm">Reporte {batch.reference} · {batch.results.filter(row => row.status === "reconciled").length} conciliadas en este lote</p>
       <ul className="brand-scrollbar max-h-96 space-y-2 overflow-y-auto">
