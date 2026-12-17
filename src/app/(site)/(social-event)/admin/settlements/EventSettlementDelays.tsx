@@ -9,10 +9,11 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { SmartPayFeeCuts } from "../../sales/SmartPayFeeCuts";
+import { matchesEvent, matchesReviewDate, type DashboardEvent, type DashboardFilters } from "./dashboard-filters";
 import { OrganizerSettlementReview } from "./OrganizerSettlementReview";
 
 type Balance = { currency: string; cents: number };
-type EventRow = { reviewPending: boolean; readyToPay: boolean; payphoneDifferences: number; smartPayOutstanding: Balance[]; id: string; title: string; eventDate: string; endDate: string | null; settlementDelayDays: number | null; user: { name: string | null; username: string }; availability: { status: "unconfigured" | "waiting" | "available"; availableAt: string | null } };
+type EventRow = DashboardEvent & { reviewPending: boolean; readyToPay: boolean; payphoneDifferences: number; smartPayOutstanding: Balance[]; id: string; title: string; eventDate: string; endDate: string | null; settlementDelayDays: number | null; availability: { status: "unconfigured" | "waiting" | "available"; availableAt: string | null } };
 
 function toLocalInput(value: string | null) {
   if (!value) return "";
@@ -71,9 +72,9 @@ const money = (balance: Balance) => new Intl.NumberFormat("es-EC", { style: "cur
 const priority = (event: EventRow) => event.payphoneDifferences > 0 ? 0 : needsReview(event) ? 1 : event.smartPayOutstanding.length ? 2 : 3;
 const attentionKey = ["admin-settlement-events-attention"];
 
-export function EventSettlementDelays({ reconciliationRevision, onReconcile }: { reconciliationRevision: number; onReconcile: (eventId: string) => void }) {
+export function EventSettlementDelays({ filters, reconciliationRevision, onReconcile, onUpdated }: { filters: DashboardFilters; reconciliationRevision: number; onReconcile: (eventId: string) => void; onUpdated: () => Promise<void> }) {
   const queryClient = useQueryClient();
-  const { data: events = [], isError, isPending } = useQuery({
+  const { data: allEvents = [], isError, isPending } = useQuery({
     queryKey: attentionKey,
     queryFn: async () => (await eventApi.get<EventRow[]>("/settlements/admin/events", { params: { attention: "1" } })).data,
   });
@@ -107,7 +108,8 @@ export function EventSettlementDelays({ reconciliationRevision, onReconcile }: {
     finally { setBusy(null); }
   }
 
-  const filters: { id: Filter; label: string; matches: (event: EventRow) => boolean }[] = [
+  const events = allEvents.filter(event => matchesEvent(event, filters) && matchesReviewDate(event.availability.availableAt, filters));
+  const statusFilters: { id: Filter; label: string; matches: (event: EventRow) => boolean }[] = [
     { id: "all", label: "Todos", matches: () => true },
     { id: "pending", label: "Pendiente de revisión", matches: event => event.reviewPending || event.availability.status === "waiting" },
     { id: "unconfigured", label: "Sin configurar", matches: event => event.availability.status === "unconfigured" },
@@ -115,7 +117,7 @@ export function EventSettlementDelays({ reconciliationRevision, onReconcile }: {
     { id: "payphone", label: "Diferencias PayPhone", matches: event => event.payphoneDifferences > 0 },
     { id: "smartpay", label: "SmartPay por cobrar", matches: event => event.smartPayOutstanding.length > 0 },
   ];
-  const visible = events.filter(filters.find(item => item.id === filter)!.matches).sort((a, b) => priority(a) - priority(b));
+  const visible = events.filter(statusFilters.find(item => item.id === filter)!.matches).sort((a, b) => priority(a) - priority(b));
   return (
     <section aria-labelledby="settlement-events-heading" className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -126,10 +128,10 @@ export function EventSettlementDelays({ reconciliationRevision, onReconcile }: {
         <label className="flex items-center gap-2 text-sm">
           <span className="sr-only">Filtrar plazos por evento</span>
           <select value={filter} onChange={event => {
-            const choice = filters.find(item => item.id === event.target.value);
+            const choice = statusFilters.find(item => item.id === event.target.value);
             if (choice) setFilter(choice.id);
           }} className="min-h-9 max-w-full rounded-md border border-input bg-background px-3 focus-visible:outline-2 focus-visible:outline-ring">
-            {filters.map(item => (
+            {statusFilters.map(item => (
               <option key={item.id} value={item.id}>{item.label} ({events.filter(item.matches).length})</option>
             ))}
           </select>
@@ -194,7 +196,7 @@ export function EventSettlementDelays({ reconciliationRevision, onReconcile }: {
                             <OrganizerSettlementReview eventId={event.id} reconciliationRevision={reconciliationRevision} onUpdated={load} />
                             {event.payphoneDifferences > 0 && <DialogClose asChild><Button type="button" variant="outline" onClick={() => onReconcile(event.id)}>Conciliar reporte de PayPhone</Button></DialogClose>}
                           </section>
-                          <SmartPayFeeCuts eventId={event.id} admin onUpdated={load} />
+                          <SmartPayFeeCuts eventId={event.id} admin onUpdated={async () => { await load(); await onUpdated(); }} />
                           {process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ENABLE_DEV_SETTLEMENT_TESTS === "true" && <DevelopmentEventDates key={`${event.eventDate}-${event.endDate}`} event={event} reload={load} />}
                         </DialogContent>
                       </Dialog>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, Copy, Percent, Receipt, Search, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,7 @@ import { eventApi } from "@/api/event.api";
 import { useAuthStore } from "@/store";
 import { PayphoneReconciliation } from "./PayphoneReconciliation";
 import { EventSettlementDelays } from "./EventSettlementDelays";
+import { DashboardFilterBar, initialDashboardFilters, filterParams, matchesEvent, type DashboardEvent, type DashboardFilters } from "./dashboard-filters";
 
 type Sale = {
   id: string;
@@ -237,33 +239,43 @@ export default function SettlementAdminPage() {
   const user = useAuthStore(state => state.user);
   const [reconciliationRevision, setReconciliationRevision] = useState(0);
   const [reconciliationEvent, setReconciliationEvent] = useState<{ id: string; revision: number }>();
-  const [sales, setSales] = useState<Sale[]>([]);
-  const [summary, setSummary] = useState<OrganizerSummary[]>([]);
-  const [metrics, setMetrics] = useState<CurrencyMetrics[]>([]);
-  const [legacyCount, setLegacyCount] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState("");
-
-  const load = async () => {
-    try {
+  const [filters, setFilters] = useState<DashboardFilters>(initialDashboardFilters);
+  const queryClient = useQueryClient();
+  const admin = user?.role === "admin";
+  const validRange = !filters.from || !filters.to || filters.from <= filters.to;
+  const params = filterParams(filters);
+  const { data: allEvents = [], isError: eventsError } = useQuery({
+    queryKey: ["admin-settlement-event-options"],
+    enabled: admin,
+    queryFn: async () => (await eventApi.get<DashboardEvent[]>("/settlements/admin/events")).data,
+  });
+  const scopeEvents = allEvents.filter(event => matchesEvent(event, filters));
+  const totals = useQuery({
+    queryKey: ["admin-settlement-dashboard", params],
+    enabled: admin && validRange,
+    queryFn: async ({ signal }) => {
       const [salesResponse, summaryResponse] = await Promise.all([
-        eventApi.get<Sale[]>("/settlements/admin/sales"),
-        eventApi.get<{ organizers: OrganizerSummary[]; legacyCount: number; metrics?: CurrencyMetrics[] }>("/settlements/admin/summary"),
+        eventApi.get<Sale[]>("/settlements/admin/sales", { params, signal }),
+        eventApi.get<{ organizers: OrganizerSummary[]; legacyCount: number; metrics?: CurrencyMetrics[] }>("/settlements/admin/summary", { params, signal }),
       ]);
-      setSales(salesResponse.data);
-      setSummary(summaryResponse.data.organizers);
-      setMetrics(summaryResponse.data.metrics ?? []);
-      setLegacyCount(summaryResponse.data.legacyCount);
-      setLoaded(true);
-      setError("");
-    } catch {
-      setError("No se pudo cargar la información de liquidaciones.");
-    }
-  };
+      return { sales: salesResponse.data, ...summaryResponse.data };
+    },
+  });
+  const sales = validRange ? totals.data?.sales ?? [] : [];
+  const summary = validRange ? totals.data?.organizers ?? [] : [];
+  const metrics = validRange ? totals.data?.metrics ?? [] : [];
+  const legacyCount = validRange ? totals.data?.legacyCount ?? 0 : 0;
+  const loaded = validRange && totals.isSuccess;
 
-  useEffect(() => {
-    if (user?.role === "admin") void load();
-  }, [user?.role]);
+  function changeFilters(next: DashboardFilters) {
+    if (next.organizerId !== filters.organizerId || next.eventId !== filters.eventId) setReconciliationEvent(undefined);
+    setFilters(next);
+  }
+
+  async function refreshDashboard() {
+    setReconciliationRevision(previous => previous + 1);
+    await queryClient.invalidateQueries({ queryKey: ["admin-settlement-dashboard"] });
+  }
 
   if (user?.role !== "admin") return <main className="p-8">Acceso reservado para administradores.</main>;
 
@@ -273,15 +285,18 @@ export default function SettlementAdminPage() {
         <h1 className="text-2xl font-semibold">Administración de liquidaciones</h1>
         <p className="mt-2 text-sm text-muted-foreground">Revisa los costos de las ventas pagadas, la conciliación y los desembolsos.</p>
       </header>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <DashboardFilterBar filters={filters} events={allEvents} onChange={changeFilters} />
+      {(totals.isError || eventsError) && <p role="alert" className="text-sm text-destructive">No se pudo cargar la información de liquidaciones.</p>}
+      {validRange && totals.isPending && <p role="status" className="text-sm text-muted-foreground">Cargando liquidaciones…</p>}
       {metrics.map(totals => <SettlementMetrics key={totals.currency} totals={totals} />)}
       {loaded && metrics.length === 0 && <p className="text-sm text-muted-foreground">No hay indicadores de liquidación disponibles.</p>}
-      <EventSettlementDelays reconciliationRevision={reconciliationRevision} onReconcile={id => {
+      <EventSettlementDelays filters={filters} onUpdated={refreshDashboard} reconciliationRevision={reconciliationRevision} onReconcile={id => {
         setReconciliationEvent(previous => ({ id, revision: (previous?.revision ?? 0) + 1 }));
         requestAnimationFrame(() => document.getElementById("payphone-batch-heading")?.focus());
       }} />
       <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <PayphoneReconciliation key={reconciliationEvent?.revision ?? 0} initialEventId={reconciliationEvent?.id} onUpdated={async () => { setReconciliationRevision(previous => previous + 1); await load(); }} />
+        <PayphoneReconciliation key={`${filters.organizerId}:${filters.eventId}:${reconciliationEvent?.revision ?? 0}:${scopeEvents.length === 1 ? scopeEvents[0].id : ""}`}
+          events={scopeEvents} initialEventId={(reconciliationEvent?.id ?? filters.eventId) || (filters.organizerId && scopeEvents.length === 1 ? scopeEvents[0].id : "")} onUpdated={refreshDashboard} />
         <section className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
           <div>
             <h2 className="text-lg font-semibold">Resumen por organizador</h2>
@@ -313,7 +328,7 @@ export default function SettlementAdminPage() {
           </div>
         </section>
       </div>
-      <RecentPaidSales sales={sales} loaded={loaded} />
+      <RecentPaidSales key={JSON.stringify(params)} sales={sales} loaded={loaded} />
     </main>
   );
 }

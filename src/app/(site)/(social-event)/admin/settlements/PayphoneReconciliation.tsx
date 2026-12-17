@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { FileUp } from "lucide-react";
 import { isAxiosError } from "axios";
 import { eventApi } from "@/api/event.api";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { readPayphoneGlobalReport, type PayphoneReportEntry as Entry } from "./payphone-global-report";
 
-type EventOption = { id: string; title: string; user: { username: string } | null };
+import type { DashboardEvent } from "./dashboard-filters";
 type Result = Entry & (
   { status: "reconciled" | "already_reconciled" | "out_of_scope" | "not_found" } |
   { status: "difference"; settlementId: string; expectedProcessingCents: number; reportReference: string }
@@ -52,8 +52,7 @@ function errorMessage(error: unknown, fallback: string) {
   return isAxiosError<{ message?: string }>(error) ? error.response?.data?.message ?? fallback : error instanceof Error ? error.message : fallback;
 }
 
-export function PayphoneReconciliation({ initialEventId = "", onUpdated }: { initialEventId?: string; onUpdated: () => Promise<void> }) {
-  const [events, setEvents] = useState<EventOption[]>([]);
+export function PayphoneReconciliation({ events, initialEventId = "", onUpdated }: { events: DashboardEvent[]; initialEventId?: string; onUpdated: () => Promise<void> }) {
   const [eventId, setEventId] = useState(initialEventId);
   const [mode, setMode] = useState<"excel" | "manual">("excel");
   const [file, setFile] = useState<File>();
@@ -64,14 +63,6 @@ export function PayphoneReconciliation({ initialEventId = "", onUpdated }: { ini
   const [adjustment, setAdjustment] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const controller = new AbortController();
-    eventApi.get<EventOption[]>("/settlements/admin/events", { signal: controller.signal })
-      .then(({ data }) => setEvents(data))
-      .catch(() => { if (!controller.signal.aborted) setError("No se pudieron cargar los eventos."); });
-    return () => controller.abort();
-  }, []);
 
   function clearResults() {
     setPreview(undefined);
