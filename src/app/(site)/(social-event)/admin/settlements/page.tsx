@@ -38,6 +38,7 @@ type OrganizerSummary = {
   salesCents: number;
   directTransferCents: number;
   commissionCents: number;
+  commissionTaxCents: number;
   estimatedPayoutCents: number;
   reconciledPayoutCents: number | null;
   pendingFees: number;
@@ -299,30 +300,35 @@ export default function SettlementAdminPage() {
           events={scopeEvents} initialEventId={(reconciliationEvent?.id ?? filters.eventId) || (filters.organizerId && scopeEvents.length === 1 ? scopeEvents[0].id : "")} onUpdated={refreshDashboard} />
         <section className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 sm:p-6">
           <div>
-            <h2 className="text-lg font-semibold">Resumen por organizador</h2>
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="min-w-0 text-lg font-semibold">Resumen por organizador</h2>
+              {summary.length === 1 && <Badge variant="outline" className="mt-0.5 max-w-[45%] shrink-0 whitespace-normal break-words">{summary[0].organizerName}</Badge>}
+            </div>
             <p className="text-sm text-muted-foreground">Incluye ventas pagadas con registro de comisión.</p>
           </div>
           {legacyCount > 0 && <p className="rounded-lg bg-muted p-3 text-sm">{legacyCount} compras pagadas anteriores no tienen registro de comisión y requieren conciliación.</p>}
           {loaded && summary.length === 0 && <p className="text-sm text-muted-foreground">No hay ventas registradas para resumir.</p>}
           <div className="grid gap-4">
             {summary.map(item => (
-              <div key={`${item.organizerId}-${item.currency}`} className="rounded-xl border p-4 space-y-3">
-                <h3 className="flex justify-end"><Badge variant="outline" className="max-w-full whitespace-normal break-all">{item.organizerName}</Badge></h3>
-                <dl className="space-y-2 text-sm">
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Entradas vendidas</dt><dd>{item.ticketsSold}</dd></div>
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total pagado por compradores</dt><dd>{money(item.salesCents, item.currency)}</dd></div>
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Recibido directamente por SmartPay</dt><dd className="shrink-0">{money(item.directTransferCents, item.currency)}</dd></div>
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Comisión de TheNextTicket sin IVA</dt><dd>{money(item.commissionCents, item.currency)}</dd></div>
-                  {item.payphoneCostCents !== undefined && <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Costo de PayPhone</dt><dd className="shrink-0">{money(item.payphoneCostCents, item.currency)}</dd></div>}
-                  <div className="flex items-baseline justify-between gap-3 border-t pt-3 font-semibold">
-                    <dt className="text-base text-white sm:text-lg">Liquidación calculada</dt>
-                    <dd className="shrink-0 text-xl font-bold tabular-nums text-primary sm:text-2xl">{money(item.estimatedPayoutCents, item.currency)}</dd>
-                  </div>
-                </dl>
-                <p className="text-xs text-muted-foreground">
-                  {item.pendingFees > 0 ? `${item.pendingFees} venta(s) con costo de PayPhone pendiente de conciliar.` : "Costos de PayPhone conciliados."}
-                  {" "}La liquidación se calcula antes de desembolsos y devoluciones. La comisión mostrada es ingreso bruto.
-                </p>
+              <div key={`${item.organizerId}-${item.currency}`} className="min-w-0 space-y-2">
+                {summary.length > 1 && <h3 className="flex justify-end"><Badge variant="outline" className="max-w-full whitespace-normal break-words">{item.organizerName}</Badge></h3>}
+                <div className="space-y-3 rounded-xl border p-4">
+                  <dl className="space-y-2 text-sm">
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total recaudado bruto</dt><dd>{money(item.salesCents, item.currency)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Recibido directamente por SmartPay</dt><dd className="shrink-0 text-red-400">-{money(item.directTransferCents, item.currency)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Comisión de TheNextTicket sin IVA</dt><dd className="shrink-0 text-red-400">-{money(item.commissionCents, item.currency)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">IVA de comisión de TheNextTicket</dt><dd className="shrink-0 text-red-400">-{money(item.commissionTaxCents, item.currency)}</dd></div>
+                    {item.payphoneCostCents !== undefined && <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Costo de PayPhone</dt><dd className="shrink-0 text-red-400">-{money(item.payphoneCostCents, item.currency)}</dd></div>}
+                    <div className="flex items-baseline justify-between gap-3 border-t pt-3 font-semibold">
+                      <dt className="text-base text-white sm:text-lg">Liquidación calculada</dt>
+                      <dd className="shrink-0 text-xl font-bold tabular-nums text-primary sm:text-2xl">{money(item.estimatedPayoutCents, item.currency)}</dd>
+                    </div>
+                  </dl>
+                  <p className="text-xs text-muted-foreground">
+                    {item.pendingFees > 0 ? `${item.pendingFees} venta(s) con costo de PayPhone pendiente de conciliar.` : "Costos de PayPhone conciliados."}
+                    {" "}La liquidación se calcula antes de desembolsos y devoluciones. La comisión mostrada es ingreso bruto.
+                  </p>
+                </div>
               </div>
             ))}
           </div>
