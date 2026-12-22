@@ -35,6 +35,29 @@ interface AuthState {
   setUser: (user: User | null) => void;
 }
 
+function profileForSession(user: User | null | undefined): User | null {
+  if (!user) return null;
+
+  return {
+    id: user.id,
+    name: user.name,
+    lastName: user.lastName,
+    username: user.username,
+    role: user.role,
+    avatar: user.avatar,
+    email: user.email,
+    description: user.description,
+    gender: user.gender,
+    birthdate: user.birthdate,
+    location: user.location,
+    phone: user.phone,
+    createdAt: user.createdAt,
+    categories: user.categories?.map(({ id, name }) => ({ id, name })),
+  };
+}
+
+type StoredAuth = Pick<AuthState, "user" | "accessToken" | "refreshToken">;
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
@@ -42,12 +65,12 @@ export const useAuthStore = create<AuthState>()(
       accessToken: null,
       refreshToken: null,
 
-      setUser: (user) => set({ user }),
+      setUser: (user) => set({ user: profileForSession(user) }),
 
       async login(email, password) {
         const { data } = await eventApi.post("/auth/login", { email, password });
         set({
-          user: data.user,
+          user: profileForSession(data.user),
           accessToken: data.accessToken,
           refreshToken: data.refreshToken,
         });
@@ -56,7 +79,7 @@ export const useAuthStore = create<AuthState>()(
       async loginWithGoogle(credential, password) {
         const { data } = await eventApi.post("/auth/google", { credential, password });
         set({
-          user: data.user,
+          user: profileForSession(data.user),
           accessToken: data.accessToken,
           refreshToken: data.refreshToken,
         });
@@ -66,7 +89,7 @@ export const useAuthStore = create<AuthState>()(
         try {
           const { data: resp } = await eventApi.post("/auth/pre-register", data);
           set({
-            user: resp.user,
+            user: profileForSession(resp.user),
           });
         } catch (error: any) {
           toast.error(error?.response?.data?.message || "Error en pre-registro");
@@ -78,7 +101,7 @@ export const useAuthStore = create<AuthState>()(
         const { data: resp } = await eventApi.post("/auth/complete-register", data);
 
         set({
-          user: resp.user,
+          user: profileForSession(resp.user),
           accessToken: resp.accessToken,
           refreshToken: resp.refreshToken,
         });
@@ -114,8 +137,18 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "auth-storage", // 🔹 nombre de la key en localStorage
+      version: 1,
+      // Remove sensitive profile fields persisted by earlier profile responses.
+      migrate: (persistedState) => {
+        const previous = persistedState as Partial<StoredAuth> | null;
+        return {
+          user: profileForSession(previous?.user),
+          accessToken: previous?.accessToken ?? null,
+          refreshToken: previous?.refreshToken ?? null,
+        };
+      },
       partialize: (state) => ({
-        user: state.user,
+        user: profileForSession(state.user),
         accessToken: state.accessToken,
         refreshToken: state.refreshToken,
       }),
