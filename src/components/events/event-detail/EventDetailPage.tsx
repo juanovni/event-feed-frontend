@@ -1,6 +1,7 @@
 'use client';
 
 import { isTableTicket } from "@/utils/table-ticket";
+import { AssistantInline } from "@/components/assistant/AssistantInline";
 import { getPublicTicketPrice, isTicketOnSale } from "@/utils/ticket-sale-price";
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
@@ -662,6 +663,8 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                         </div>
                       )}
                     </div>
+
+                    {!showPaymentModal && !isPastEvent && event.slug && <AssistantInline key={event.slug} eventSlug={event.slug} />}
 
                     <div className="space-y-3">
                       {!isEventOwner && !hasEntry && (

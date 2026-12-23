@@ -59,3 +59,11 @@ Contenido inicial propuesto para la siguiente entrega pública, basado en los fl
 | ¿Cómo solicito una devolución? | Consulta las condiciones del evento y contacta al canal de soporte aprobado; el asistente no promete la aprobación del reembolso. |
 
 Contrato comprobado de catálogo: las respuestas de eventos exponen `price` histórico, `publicPriceCents` de política publicada y `salePriceCents` efectivo en centavos. El cliente usa `salePriceCents` primero, con compatibilidad de respuestas anteriores. Se conservan `quantity`, `validUntil`, `eventDate`, `pastEventArchive` y metadatos de mesa. Solo la cotización del checkout revalida la selección y el importe vigente antes del pago. El contrato del endpoint conversacional se cierra al empezar la fase pública.
+
+## Implementación de fase 1
+
+Se incorpora `POST /api/assistant/messages` sin sesión y FAQ v1, con contexto efímero de filtros por 30 minutos. El contrato y las flags `ASSISTANT_PUBLIC_ENABLED` y `NEXT_PUBLIC_ASSISTANT_ENABLED` se documentan en `qa-phase-1.md`. En escritorio, Home sitúa el diálogo inferior derecho y Explorar lo sitúa a la izquierda de la vista previa. El checkout usa ayuda inline dentro del modal; el asistente no se monta sobre el QR. La gestión de recursos privados permanece prevista para fase 2.
+
+## Implementación de fase 2
+
+El asistente utiliza el endpoint autenticado `/assistant/private/messages` al existir una sesión, con tarjetas de compras y accesos de solo lectura y enlaces a las pantallas actuales. Se elimina el contexto privado en logout, cambio de actor y caducidad; una respuesta retrasada se descarta. El backend aplica propiedad también por UUID. No se almacena historial privado ni se invocan operaciones mutantes. Evidencia y contrato en `qa-phase-2.md`.

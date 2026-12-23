@@ -373,3 +373,11 @@ Aprobar primero fases 0 y 1: motor de catálogo compartido, paridad de precios, 
 ### Avance de fase 0
 
 La paridad de catálogo, WhatsApp y checkout fue implementada y validada en QA aislado. El backend publica el precio efectivo por tipo y comparte búsqueda/validación con WhatsApp; el frontend calcula mínimos exclusivamente con localidades en venta. Quince comprobaciones satisfactorias documentadas en [OpenSpec — fase 0](../../openspec/changes/add-thenextticket-assistant/qa-phase-0.md). El contenido FAQ y el contrato del futuro asistente público permanecen pendientes de aprobación e implementación.
+
+### Avance de fase 1
+
+Se implementó y validó el MVP público con búsqueda compartida, FAQ v1, asistencia flotante y ayuda inline, sin credenciales de IA ni acceso privado. Los resultados y configuración del piloto se documentan en [OpenSpec — fase 1](../../openspec/changes/add-thenextticket-assistant/qa-phase-1.md). La fase 2 de consultas autenticadas permanece pendiente.
+
+### Avance de fase 2
+
+Se implementaron consultas privadas de compras, pagos PayPhone/SmartPay, entradas y estados de ingreso, con autorización del backend y aislamiento multiusuario. [OpenSpec — fase 2](../../openspec/changes/add-thenextticket-assistant/qa-phase-2.md) documenta la validación, incluidos IDs ajenos, sesión caducada y logout con respuesta retrasada. El canal WhatsApp compartido y fases posteriores permanecen pendientes.

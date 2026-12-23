@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { AuthGuard } from "@/components/providers/AuthGuard";
+import { AssistantWidget } from "@/components/assistant/AssistantWidget";
 import { Sidebar } from "@/components/ui/sidebar/Sidebar";
 
 const publicPaths = new Set(["/", "/explorar", "/nearby", "/como-funciona"]);
@@ -19,6 +20,7 @@ export default function FeedLayout({ children }: { children: React.ReactNode }) 
           {isPublic ? children : <AuthGuard>{children}</AuthGuard>}
         </div>
       </div>
+      <AssistantWidget />
     </main>
   );
 }

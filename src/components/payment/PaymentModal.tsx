@@ -1,5 +1,6 @@
 "use client";
 
+import { AssistantInline } from "@/components/assistant/AssistantInline";
 import { getPublicTicketPrice, isTicketOnSale, ticketTaxRate } from "@/utils/ticket-sale-price";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -1004,6 +1005,7 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
                         : "Completa los campos obligatorios para continuar con la compra."}
                     </DialogDescription>
                   </DialogHeader>
+                  {event.slug && <AssistantInline key={event.slug} eventSlug={event.slug} checkout />}
                   {step === "tickets" && selectionAdjusted && (
                     <p role="status" className="text-sm text-muted-foreground">Ajustamos tu selección al cupo actual. Revisa las cantidades antes de continuar.</p>
                   )}
