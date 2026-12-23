@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { MessageCircle, Minus, RotateCcw, Sparkles, X } from "lucide-react";
 import { trackCatalogEvent } from "@/components/analytics/clarity-consent";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogPortal, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AssistantChat, assistantEnabled, useAssistantConversation } from "./AssistantChat";
 
 const desktopQuery = "(min-width: 64rem)";
@@ -34,6 +34,14 @@ function AssistantWindow({ explore, conversation }: { explore: boolean; conversa
           <MessageCircle className="size-5" aria-hidden="true" /><span>Asistente</span>
         </Button>
       </DialogTrigger>
+      {desktop && (
+        <DialogPortal>
+          <div
+            aria-hidden="true"
+            className="modal-backdrop pointer-events-none fixed inset-0 z-50 animate-in fade-in-0 duration-200 motion-reduce:animate-none"
+          />
+        </DialogPortal>
+      )}
       <DialogContent showCloseButton={false} onInteractOutside={event => { if (desktop) event.preventDefault(); }}
         className={`social-theme top-auto bottom-0 left-0 flex h-[min(38rem,88dvh)] max-h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-t-2xl rounded-b-none border-neutral-700 bg-black p-0 text-white shadow-2xl sm:max-w-none lg:bottom-5 lg:h-[min(38rem,calc(100dvh-3rem))] lg:w-[min(24rem,calc(100vw-17rem))] lg:rounded-2xl ${position}`}>
         <header className="flex shrink-0 items-center gap-3 border-b border-neutral-800 bg-neutral-950 px-4 py-3">

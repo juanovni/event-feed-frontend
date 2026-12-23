@@ -63,3 +63,12 @@ No se emitió un QR real: la exclusión de esas pantallas y del proveedor extern
 - ESLint habitual: falla por configuración existente circular de compatibilidad Next 16. Verificación directa de los archivos nuevos del asistente con la configuración flat actual de Next: PASS. La página preexistente de confirmación tiene una infracción de `react-hooks/set-state-in-effect` en el manejo previo de `window.location.search`, fuera del cambio.
 - Base QA al final: 0 intentos de pago, 0 tickets/órdenes, 0 canjes y 0 movimientos SmartPay. No se enviaron mensajes reales ni se activaron proveedores.
 - Las consultas privadas de estado propio, handoff productivo y personalización quedan en fases posteriores. Las cifras de conversión y rendimiento de producción siguen pendientes de piloto.
+
+## Ajuste visual — opacidad al abrir
+
+| Viewport | Resultado |
+|---|---|
+| Escritorio 1440×900 | PASS: capa fija negra con 40% de opacidad (rgba(0, 0, 0, 0.4)), una sola capa, panel por encima y eventos de puntero deshabilitados en la capa para conservar la navegación no modal. |
+| Móvil 390×844 | PASS: se conserva la capa del Dialog modal, misma opacidad, panel legible y una sola capa. |
+
+Playwright comprobó que al cerrar se elimina la capa del DOM en ambos tamaños. Se reutiliza `modal-backdrop` de los estilos de marca; la entrada tiene transición y respeta la preferencia de movimiento reducido. TypeScript: PASS. Evidencias locales `output/playwright/assistant-opacity/assistant-1440.png` y `assistant-390.png`. El catálogo se simuló con respuestas vacías, sin datos reales ni conexiones externas.
