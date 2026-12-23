@@ -17,6 +17,11 @@ type Sale = {
   id: string;
   eventTitle: string;
   organizer: string;
+  buyer?: {
+    name: string;
+    documentType: "cedula" | "ruc" | "passport" | null;
+    documentNumber: string | null;
+  };
   buyerTotalCents: number;
   commissionCents: number;
   commissionTaxCents: number;
@@ -104,6 +109,7 @@ function money(cents: number, currency: string) {
 const salesPageSize = 10;
 const normalizeSearch = (value: string) =>
   value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const documentLabels = { cedula: "Cédula", ruc: "RUC", passport: "Pasaporte" };
 
 function SaleReconciliation({ sale }: { sale: Sale }) {
   const reconciled = sale.actualProcessingCents !== null && !sale.processingDifferencePending;
@@ -146,7 +152,7 @@ function RecentPaidSales({ sales, loaded }: { sales: Sale[]; loaded: boolean }) 
   const [page, setPage] = useState(1);
   const term = normalizeSearch(query.trim());
   const filtered = term ? sales.filter(sale =>
-    [sale.eventTitle, sale.organizer, sale.paymentAttemptId ?? "", sale.payphoneTransactionId ?? ""].some(value => normalizeSearch(value).includes(term)),
+    [sale.eventTitle, sale.organizer, sale.buyer?.name ?? "", sale.buyer?.documentNumber ?? "", sale.paymentAttemptId ?? "", sale.payphoneTransactionId ?? ""].some(value => normalizeSearch(value).includes(term)),
   ) : sales;
   const pageCount = Math.max(1, Math.ceil(filtered.length / salesPageSize));
   const currentPage = Math.min(page, pageCount);
@@ -161,9 +167,9 @@ function RecentPaidSales({ sales, loaded }: { sales: Sale[]; loaded: boolean }) 
           <p className="text-sm text-muted-foreground">Se muestran hasta 100 ventas recientes con registro de comisión.</p>
         </div>
         <label className="relative w-full sm:w-64">
-          <span className="sr-only">Buscar evento, organizador o identificador de pago</span>
+          <span className="sr-only">Buscar evento, organizador, comprador, documento o identificador de pago</span>
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input type="search" value={query} placeholder="Buscar evento o ID de pago" className="pl-9"
+          <Input type="search" value={query} placeholder="Buscar evento, comprador o ID" className="pl-9" data-clarity-mask="true"
             onChange={event => { setQuery(event.target.value); setPage(1); }} />
         </label>
       </div>
@@ -176,10 +182,11 @@ function RecentPaidSales({ sales, loaded }: { sales: Sale[]; loaded: boolean }) 
         <>
           <div tabIndex={0} role="region" aria-label="Tabla de ventas pagadas recientes"
             className="brand-scrollbar overflow-x-auto rounded-xl border focus-visible:outline-2 focus-visible:outline-primary">
-            <table className="w-full min-w-[860px] text-left text-sm">
+            <table className="w-full min-w-[1040px] text-left text-sm">
               <thead className="bg-muted/40 text-xs text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-4 py-3">Evento</th>
+                  <th scope="col" className="px-4 py-3">Comprador</th>
                   <th scope="col" className="px-4 py-3 text-right">Total</th>
                   <th scope="col" className="px-4 py-3 text-right">Comisión / IVA</th>
                   <th scope="col" className="px-4 py-3 text-right">PayPhone calc.</th>
@@ -196,6 +203,14 @@ function RecentPaidSales({ sales, loaded }: { sales: Sale[]; loaded: boolean }) 
                         {sale.eventTitle}
                         <span className="block text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">@{sale.organizer}</span>
                       </th>
+                      <td className="px-4 py-3" data-clarity-mask="true">
+                        <p className="font-medium [overflow-wrap:anywhere]">{sale.buyer?.name || "Sin registrar"}</p>
+                        <p className="mt-1 text-xs text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
+                          {sale.buyer?.documentType && sale.buyer.documentNumber
+                            ? `${documentLabels[sale.buyer.documentType]} de facturación · ${sale.buyer.documentNumber}`
+                            : "Identificación sin registrar"}
+                        </p>
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{money(sale.buyerTotalCents, sale.currency)}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.commissionCents, sale.currency)} / {money(sale.commissionTaxCents, sale.currency)}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(sale.estimatedProcessingCents, sale.currency)}</td>
@@ -252,8 +267,9 @@ export default function SettlementAdminPage() {
   });
   const scopeEvents = allEvents.filter(event => matchesEvent(event, filters));
   const totals = useQuery({
-    queryKey: ["admin-settlement-dashboard", params],
+    queryKey: ["admin-settlement-dashboard", user?.id, params],
     enabled: admin && validRange,
+    gcTime: 0,
     queryFn: async ({ signal }) => {
       const [salesResponse, summaryResponse] = await Promise.all([
         eventApi.get<Sale[]>("/settlements/admin/sales", { params, signal }),
