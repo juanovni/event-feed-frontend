@@ -73,3 +73,9 @@ El asistente utiliza el endpoint autenticado `/assistant/private/messages` al ex
 La búsqueda y FAQ públicas ya se resuelven por el mismo motor en web y WhatsApp. El cliente web mantiene el contrato HTTP y la autenticación privada de fase 2. Las pruebas de paridad de canal y de no exposición privada se encuentran en `qa-phase-3.md` de la propuesta backend homónima.
 
 El usuario confirmó la prueba manual local de fase 3. No se proporcionaron pasos individuales ni capturas adicionales; los resultados automatizados se conservan en la evidencia backend.
+
+## Implementación de fase 4 (coordinación backend)
+
+El contrato de web permanece compatible. El asistente puede interpretar expresiones públicas ambiguas y solicitar ciudad o presupuesto faltante cuando el clasificador está habilitado. El navegador no contiene credenciales ni accede al proveedor; el backend obtiene los importes y la disponibilidad oficiales. La evidencia de QA y la configuración opt-in se registran en `qa-phase-4.md` de backend.
+
+La repetición en QA real del clasificador corrigió el vocabulario regional y amplió el margen del backend a 5,5 segundos, dentro del timeout web existente de 6,5 segundos. GPT-6 Luna superó R401–R410 y la regresión simulada F401–F411. El desglose de tokens, latencia y costos se encuentra en el QA de la propuesta backend.

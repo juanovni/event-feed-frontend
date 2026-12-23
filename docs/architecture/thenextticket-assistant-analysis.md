@@ -385,3 +385,11 @@ Se implementaron consultas privadas de compras, pagos PayPhone/SmartPay, entrada
 ### Avance de fase 3
 
 El backend integra el motor público único entre web y WhatsApp, preserva el contexto separado por canal, atribución, consentimiento y plantillas. La fase 3 añade recuperación conservadora de claims de inbox y una migración aditiva aplicada en QA aislado. Las pruebas de webhook, paridad, privacidad y concurrencia se documentan en `event-feed-backend/openspec/changes/add-thenextticket-assistant/qa-phase-3.md`. Las consultas privadas permanecen exclusivamente autenticadas en web. La integración de IA sigue pendiente de fase 4.
+
+## Estado de fase 4
+
+Clasificación pública selectiva implementada en backend con una función estricta para categorías, vocabulario público permitido, aclaraciones locales, límites de consumo y activación separada para WhatsApp. Los precios, stock y consultas privadas siguen usando los servicios existentes. Las pruebas de integración con proveedor simulado se detallan en `event-feed-backend/openspec/changes/add-thenextticket-assistant/qa-phase-4.md`. El piloto con proveedor real, medición de demanda y presupuesto seguirá sujeto a validación y activación explícita.
+
+### Validación real de fase 4
+
+Tras observar fallos de latencia y categoría con GPT-4.1 mini, se ajustaron las instrucciones y el margen del proveedor (4 s). La repetición real con GPT-6 Luna obtuvo 10/10 casos aprobados y la regresión simulada 11/11. Cinco llamadas reales consumieron 1.545 tokens y USD 0,0001969 estimados, con 964 ms de latencia media del proveedor. Las consultas privadas y deterministas probadas omitieron el proveedor. El detalle y las limitaciones del piloto constan en `qa-phase-4.md` de backend. [Modelo y tarifas](https://developers.openai.com/api/docs/models/gpt-6-luna).
