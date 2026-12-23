@@ -1,6 +1,6 @@
 "use client";
 
-import { getPublicTicketPrice } from "@/utils/ticket-sale-price";
+import { getPublicTicketPrice, isTicketOnSale } from "@/utils/ticket-sale-price";
 import { useState, type ReactNode } from "react";
 import { AvatarsFriendsWidget } from "@/components/ui/widgets/AvatarsFriendsWidget";
 import { NavigationWidget } from "@/components/ui/widgets/NavigationWidget";
@@ -28,6 +28,8 @@ const formatDistance = (distanceKm: number) => (
 
 export const EventInformation = ({ event, distanceKm, titleAction }: Props) => {
   const [expanded, setExpanded] = useState(false);
+  const availableTickets = event.pastEventArchive || new Date(event.eventDate).getTime() <= Date.now()
+    ? [] : (event.eventTicketTypes ?? []).filter(ticket => isTicketOnSale(ticket));
   const { user } = useAuthStore();
   const isEventOwner = user?.id === event.user.id;
 
@@ -69,31 +71,35 @@ export const EventInformation = ({ event, distanceKm, titleAction }: Props) => {
             <p className="font-medium">Entrada gratuita</p>
           )}
 
+          {Boolean(event.eventTicketTypes?.length) && !availableTickets.length && (
+            <p className="font-medium">Entradas no disponibles</p>
+          )}
+
           {/* Un solo tipo de ticket */}
-          {event.eventTicketTypes && event.eventTicketTypes.length === 1 && (
+          {availableTickets.length === 1 && (
             <div className="flex flex-col">
               <span className="font-medium">
-                ${currencyFormat(getPublicTicketPrice(event.eventTicketTypes[0]))} {event.currency} · IVA incluido
+                ${currencyFormat(getPublicTicketPrice(availableTickets[0]))} {event.currency === "USA" ? "USD" : event.currency} · IVA incluido
               </span>
               <span className="text-xs text-muted-foreground">
-                {event.eventTicketTypes[0].name}
+                {availableTickets[0].name}
               </span>
             </div>
           )}
 
           {/* Múltiples tipos de tickets */}
-          {event.eventTicketTypes && event.eventTicketTypes.length > 1 && (
+          {availableTickets.length > 1 && (
             <div className="flex flex-col">
               <span className="font-medium">
                 Desde{" "}
                 ${currencyFormat(
-                  Math.min(...event.eventTicketTypes.map(getPublicTicketPrice))
+                  Math.min(...availableTickets.map(getPublicTicketPrice))
                 )}{" "}
-                {event.currency} · IVA incluido
+                {event.currency === "USA" ? "USD" : event.currency} · IVA incluido
               </span>
 
               <ul className="text-xs text-muted-foreground space-y-1 mt-1">
-                {event.eventTicketTypes.map((ticket) => (
+                {availableTickets.map((ticket) => (
                   <li key={ticket.id}>
                     <span className="font-medium text-foreground">{ticket.name}:</span>{" "}
                     ${currencyFormat(getPublicTicketPrice(ticket))}

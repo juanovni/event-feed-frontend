@@ -26,6 +26,12 @@ export function getTicketSalePrice(price: number) {
   };
 }
 
-export function getPublicTicketPrice(ticket: { price: number; publicPriceCents?: number | null }) {
-  return ticket.publicPriceCents == null ? getTicketPriceWithTax(ticket.price) : ticket.publicPriceCents / 100;
+export function getPublicTicketPrice(ticket: { price: number; publicPriceCents?: number | null; salePriceCents?: number | null }) {
+  const cents = ticket.salePriceCents ?? ticket.publicPriceCents;
+  return cents == null ? getTicketPriceWithTax(ticket.price) : cents / 100;
+}
+
+export function isTicketOnSale(ticket: { price: number; quantity: number; validUntil: string | null }, now = Date.now()) {
+  return Number.isFinite(ticket.price) && ticket.price >= 0
+    && ticket.quantity > 0 && (!ticket.validUntil || new Date(ticket.validUntil).getTime() > now);
 }

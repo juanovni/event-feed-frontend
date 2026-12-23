@@ -8,6 +8,7 @@ export interface TableTicketMetadata {
 
 export interface EventTicketType {
   publicPriceCents?: number | null;
+  salePriceCents?: number | null;
   id: string;
   name: string;
   price: number;
@@ -36,6 +37,7 @@ export interface Event {
   log?: number | null;
   lon?: number;
   eventDate: Date;
+  pastEventArchive?: boolean;
   endDate?: Date | null;
   timestamp: Date;
   category?: EventCategory;

@@ -1,0 +1,61 @@
+## Context
+
+El análisis previo con Playwright y Form CRO verificó Home, Explorar, detalle, entradas y perfil en 390, 768 y 1440 px con datos ficticios, además de checkout de móvil/tablet y evidencia QA anterior de escritorio. Detalle móvil tiene barra fija de compra y Explorar escritorio tiene vista previa lateral. El asistente debe convivir con estas superficies.
+
+## Goals / Non-Goals
+
+**Objetivos:** reutilizar componentes UI y navegación, ofrecer catálogo sin registro, asistencia de compra con precio vigente y estado propio con sesión, mantener el mismo recorrido de compra y ofrecer fallback fácil.
+
+**Fuera del alcance inicial:** navegación autónoma, ejecución de pagos, QR dentro de la conversación, devoluciones operativas, administración de conversaciones, modelos generativos y personalización avanzada.
+
+## Decisions
+
+### Interfaz
+
+Ventana inferior derecha no modal en Home y Explorar, plegable y cerrable. Cabecera «TheNextTicket Assistant» con icono, minimizar, cerrar y reiniciar (confirmar si hay conversación); conversación desplazable con `brand-scrollbar` y campo enviar. Fondo negro, tarjetas gris oscuro, borde neutro, texto blanco y burbuja del visitante lima con texto oscuro; usar `Button`, `Badge`, `Dialog`, `brand-button` y `brand-button-motion` cuando corresponda. Reutilizar las utilidades de fecha, lugar y precio y componentes de tarjeta existentes. Las tarjetas incluyen imagen, título, fecha/lugar, precio final, disponibilidad y «Ver evento». Preguntas rápidas de 2–4 opciones sin abrirse automáticamente.
+
+En móvil bottom sheet adaptado a teclado, altura y área segura. En detalle ayuda inline junto a condiciones, nunca sobre la barra de compra. En checkout ocultar launcher, usar ayuda a petición sin añadir modal simultáneo ni pasos; en confirmación y Mis entradas usar CTA contextual. En pantalla QR y proveedor externo ocultar el asistente. Perfil contiene ayuda discreta. En Explorar, la ventana no cubre la vista previa ni el CTA; el usuario puede cerrarla en cualquier momento.
+
+### Sesión y consultas
+
+| Consulta | Sin sesión | Con sesión |
+|---|---|---|
+| Eventos este fin de semana en Guayaquil, por menos de $20 | Filtros públicos y precio final | Igual |
+| ¿Hay mesas VIP? ¿Cuántas personas incluyen? | Tipo disponible, capacidad declarada | Igual |
+| ¿Puedo pagar por transferencia? | Elegibilidad del evento o enlace a detalle | Igual |
+| ¿Cómo solicito reembolso? | FAQ y soporte aprobado | FAQ y soporte, nunca ejecutar reverso |
+| ¿Cuáles son mis eventos próximos? | Solicitar login sin revelar datos | Lista propia, enlace existente |
+| ¿Mi pago PayPhone/SmartPay se confirmó? | Solicitar login | Estado oficial, recuperación propia |
+| ¿Dónde están mis entradas y ya fueron usadas? | Solicitar login | Enlace protegido y estado propio de canje |
+| ¿Cuándo puedo ingresar? | Horario público | Ventana y vigencia de pase propio |
+
+El estado de sesión procede del store de autenticación existente. Al cerrar sesión, caducar el token o cambiar de usuario se elimina el historial privado visible y las consultas asociadas. La intención pública podrá conservarse de modo efímero. Iniciar sesión conserva retorno válido al contexto del asistente sin almacenar información financiera. Por defecto no guardar conversaciones privadas en almacenamiento persistente ni enviar texto a analítica. El contenido privado se renderiza de respuestas backend autorizadas y sin QR.
+
+### Integración
+
+Usar Axios `eventApi`, React Query con identidad del actor para consultas privadas, Zustand solo para estado de autenticación existente y estado local efímero para el panel. El backend entrega respuestas tipadas y enlaces de rutas permitidas; el frontend no calcula cargos ni simula confirmaciones. Abrir detalle, checkout, recuperación y ticket mediante rutas/componentes actuales. Los contratos concretos estarán coordinados por el cambio backend homónimo.
+
+### Accesibilidad y CRO
+
+Foco visible, nombre accesible, teclado y Escape, retorno al launcher, región de estado anunciable y respeto de movimiento reducido; el panel no modal permite seguir usando el sitio. En bottom sheet modal, controlar foco y devolverlo al cierre. Medir baseline de apertura checkout, cotización, inicio y aprobación de pago; instrumentar eventos agregados con consentimiento aplicable, sin chat ni PII. Comparar conversión y errores con grupo control si hay muestra suficiente.
+
+## Risks / Trade-offs
+
+- Cuando el backend no responde, mostrar error y enlaces a catálogo o compras actuales; no bloquear checkout.
+- La referencia de diseño inspira el patrón de interacción; el diseño resultante utiliza componentes y paleta propios.
+- FAQ, acciones y campos públicos requieren aprobación de contenido. Consultas personalizadas de recomendaciones se posponen hasta validar datos autorizados y beneficio.
+
+### Base de preguntas frecuentes y contrato de fase 0
+
+Contenido inicial propuesto para la siguiente entrega pública, basado en los flujos actuales. Queda sujeto a revisión editorial antes de mostrarse a compradores.
+
+| Consulta | Respuesta basada en el sistema |
+|---|---|
+| ¿Dónde compro una entrada? | Abre el detalle del evento, selecciona la localidad disponible y revisa el total antes de confirmar. |
+| ¿El precio incluye IVA? | El precio público mostrado incluye IVA según las condiciones vigentes de la entrada; el checkout confirma la cotización antes del pago. |
+| ¿Puedo pagar por transferencia? | Consulta el evento. SmartPay aparece si la transferencia está habilitada y es elegible; PayPhone permanece según configuración de checkout. |
+| ¿Dónde encuentro mis entradas? | Inicia sesión y abre Mis entradas. Las compras confirmadas y asistencias registradas se muestran allí. |
+| ¿Cómo sé si se confirmó mi pago? | Inicia sesión y revisa el estado oficial de tu compra; si está pendiente, utiliza las opciones de recuperación existentes. |
+| ¿Cómo solicito una devolución? | Consulta las condiciones del evento y contacta al canal de soporte aprobado; el asistente no promete la aprobación del reembolso. |
+
+Contrato comprobado de catálogo: las respuestas de eventos exponen `price` histórico, `publicPriceCents` de política publicada y `salePriceCents` efectivo en centavos. El cliente usa `salePriceCents` primero, con compatibilidad de respuestas anteriores. Se conservan `quantity`, `validUntil`, `eventDate`, `pastEventArchive` y metadatos de mesa. Solo la cotización del checkout revalida la selección y el importe vigente antes del pago. El contrato del endpoint conversacional se cierra al empezar la fase pública.
