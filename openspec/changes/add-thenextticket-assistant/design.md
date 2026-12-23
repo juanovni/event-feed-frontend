@@ -67,3 +67,9 @@ Se incorpora `POST /api/assistant/messages` sin sesión y FAQ v1, con contexto e
 ## Implementación de fase 2
 
 El asistente utiliza el endpoint autenticado `/assistant/private/messages` al existir una sesión, con tarjetas de compras y accesos de solo lectura y enlaces a las pantallas actuales. Se elimina el contexto privado en logout, cambio de actor y caducidad; una respuesta retrasada se descarta. El backend aplica propiedad también por UUID. No se almacena historial privado ni se invocan operaciones mutantes. Evidencia y contrato en `qa-phase-2.md`.
+
+## Implementación de fase 3 (coordinación backend)
+
+La búsqueda y FAQ públicas ya se resuelven por el mismo motor en web y WhatsApp. El cliente web mantiene el contrato HTTP y la autenticación privada de fase 2. Las pruebas de paridad de canal y de no exposición privada se encuentran en `qa-phase-3.md` de la propuesta backend homónima.
+
+El usuario confirmó la prueba manual local de fase 3. No se proporcionaron pasos individuales ni capturas adicionales; los resultados automatizados se conservan en la evidencia backend.

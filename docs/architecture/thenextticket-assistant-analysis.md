@@ -381,3 +381,7 @@ Se implementó y validó el MVP público con búsqueda compartida, FAQ v1, asist
 ### Avance de fase 2
 
 Se implementaron consultas privadas de compras, pagos PayPhone/SmartPay, entradas y estados de ingreso, con autorización del backend y aislamiento multiusuario. [OpenSpec — fase 2](../../openspec/changes/add-thenextticket-assistant/qa-phase-2.md) documenta la validación, incluidos IDs ajenos, sesión caducada y logout con respuesta retrasada. El canal WhatsApp compartido y fases posteriores permanecen pendientes.
+
+### Avance de fase 3
+
+El backend integra el motor público único entre web y WhatsApp, preserva el contexto separado por canal, atribución, consentimiento y plantillas. La fase 3 añade recuperación conservadora de claims de inbox y una migración aditiva aplicada en QA aislado. Las pruebas de webhook, paridad, privacidad y concurrencia se documentan en `event-feed-backend/openspec/changes/add-thenextticket-assistant/qa-phase-3.md`. Las consultas privadas permanecen exclusivamente autenticadas en web. La integración de IA sigue pendiente de fase 4.
