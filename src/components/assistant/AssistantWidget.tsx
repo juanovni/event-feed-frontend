@@ -19,18 +19,17 @@ export function AssistantWidget() {
   const path = usePathname();
   const conversation = useAssistantConversation();
   if (!assistantEnabled || (path !== "/" && path !== "/explorar")) return null;
-  return <AssistantWindow key={path} explore={path === "/explorar"} conversation={conversation} />;
+  return <AssistantWindow key={path} conversation={conversation} />;
 }
 
-function AssistantWindow({ explore, conversation }: { explore: boolean; conversation: ReturnType<typeof useAssistantConversation> }) {
+function AssistantWindow({ conversation }: { conversation: ReturnType<typeof useAssistantConversation> }) {
   const desktop = useSyncExternalStore(subscribe, () => window.matchMedia(desktopQuery).matches, () => false);
   const [open, setOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const position = explore ? "lg:left-[calc(16rem+1rem)] lg:right-auto" : "lg:right-5 lg:left-auto";
   return (
     <Dialog open={open} onOpenChange={value => { setOpen(value); if (value) trackCatalogEvent("assistant_opened"); }} modal={!desktop}>
       <DialogTrigger asChild>
-        <Button type="button" aria-label="Abrir asistente de TheNextTicket" aria-expanded={open} className={`brand-button brand-button-motion fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 h-12 gap-2 rounded-full px-4 shadow-lg lg:bottom-5 ${position} ${open ? "invisible pointer-events-none" : ""}`}>
+        <Button type="button" aria-label="Abrir asistente de TheNextTicket" aria-expanded={open} className={`brand-button brand-button-motion fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 h-12 gap-2 rounded-full px-4 shadow-lg lg:bottom-5 lg:right-5 ${open ? "invisible pointer-events-none" : ""}`}>
           <MessageCircle className="size-5" aria-hidden="true" /><span>Asistente</span>
         </Button>
       </DialogTrigger>
@@ -43,7 +42,7 @@ function AssistantWindow({ explore, conversation }: { explore: boolean; conversa
         </DialogPortal>
       )}
       <DialogContent showCloseButton={false} onInteractOutside={event => { if (desktop) event.preventDefault(); }}
-        className={`social-theme top-auto bottom-0 left-0 flex h-[min(38rem,88dvh)] max-h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-t-2xl rounded-b-none border-neutral-700 bg-black p-0 text-white shadow-2xl sm:max-w-none lg:bottom-5 lg:h-[min(38rem,calc(100dvh-3rem))] lg:w-[min(24rem,calc(100vw-17rem))] lg:rounded-2xl ${position}`}>
+        className="social-theme top-auto bottom-0 left-0 flex h-[min(38rem,88dvh)] max-h-[calc(100dvh-env(safe-area-inset-top))] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-t-2xl rounded-b-none border-neutral-700 bg-black p-0 text-white shadow-2xl sm:max-w-none lg:bottom-5 lg:right-5 lg:left-auto lg:h-[min(38rem,calc(100dvh-3rem))] lg:w-[min(24rem,calc(100vw-17rem))] lg:rounded-2xl">
         <header className="flex shrink-0 items-center gap-3 border-b border-neutral-800 bg-neutral-950 px-4 py-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-[#090909]"><Sparkles className="size-5" aria-hidden="true" /></span>
           <div className="min-w-0 flex-1">
