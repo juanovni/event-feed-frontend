@@ -1,6 +1,7 @@
 "use client";
 
-import { getPublicTicketPrice, ticketTaxRate } from "@/utils/ticket-sale-price";
+import { AssistantInline } from "@/components/assistant/AssistantInline";
+import { getPublicTicketPrice, isTicketOnSale, ticketTaxRate } from "@/utils/ticket-sale-price";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -225,7 +226,7 @@ const billingEmailPattern = /^(?!\.)(?!.*\.\.)[a-z0-9_'+.\-]*[a-z0-9_+\-]@(?:[a-
 const emptyQuantities: Record<string, number> = {};
 
 function ticketLimit(ticket: Event["eventTicketTypes"][number]) {
-  if (ticket.validUntil && new Date(ticket.validUntil).getTime() < Date.now()) return 0;
+  if (!isTicketOnSale(ticket)) return 0;
   // El backend admite hasta 50 unidades por tipo.
   return Math.max(0, Math.min(ticket.quantity, 50));
 }
@@ -1004,6 +1005,7 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
                         : "Completa los campos obligatorios para continuar con la compra."}
                     </DialogDescription>
                   </DialogHeader>
+                  {event.slug && <AssistantInline key={event.slug} eventSlug={event.slug} checkout />}
                   {step === "tickets" && selectionAdjusted && (
                     <p role="status" className="text-sm text-muted-foreground">Ajustamos tu selección al cupo actual. Revisa las cantidades antes de continuar.</p>
                   )}
@@ -1017,10 +1019,10 @@ export function PaymentModal({ event, open, onOpenChange, onRequireLogin, whatsa
                       >
                         <div className="min-w-0 space-y-1">
                           <p className="break-words font-semibold">{ticket.name}</p>
-                          <p className="text-sm font-medium text-primary">{ticket.price > 0 ? `$${getPublicTicketPrice(ticket).toFixed(2)}${isTableTicket(ticket) ? " por mesa" : ""} · IVA incluido` : "Gratis"}</p>
+                          <p className="text-sm font-medium text-primary">{getPublicTicketPrice(ticket) > 0 ? `$${getPublicTicketPrice(ticket).toFixed(2)}${isTableTicket(ticket) ? " por mesa" : ""} · IVA incluido` : "Gratis"}</p>
                           <TableTicketDetails ticket={ticket} />
                           <p className="text-xs text-muted-foreground">
-                            {limit === 0 ? "Agotado" : quantity >= limit ? "Límite alcanzado" : `Cupo disponible: ${ticket.quantity}`}
+                            {limit === 0 ? "No disponible" : quantity >= limit ? "Límite alcanzado" : `Cupo disponible: ${ticket.quantity}`}
                           </p>
                         </div>
 

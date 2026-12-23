@@ -1,5 +1,6 @@
 "use client";
 
+import { AssistantInline } from "@/components/assistant/AssistantInline";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
@@ -140,6 +141,7 @@ export default function PaymentResponsePage() {
             {canRefresh && <Button type="button" variant="outline" className="min-h-11 rounded-full" disabled={payment.isFetching} onClick={() => void payment.refetch()}>Consultar estado</Button>}
             <Button asChild variant="outline" className="min-h-11 rounded-full"><Link href={purchase?.status === "approved" ? "/tickets" : purchasesHref}>Ver mis entradas</Link></Button>
           </div>
+          <AssistantInline checkout />
         </section>
       </main>
     );
@@ -193,6 +195,7 @@ export default function PaymentResponsePage() {
       </header>
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-14">
         {event?.id ? <AttendanceShareComposer key={event.id} eventId={event.id} intro={intro} /> : intro}
+        <AssistantInline checkout className="mt-6 max-w-lg" />
       </div>
     </main>
   );

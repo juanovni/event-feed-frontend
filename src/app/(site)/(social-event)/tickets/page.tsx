@@ -1,5 +1,6 @@
 "use client";
 
+import { AssistantInline } from "@/components/assistant/AssistantInline";
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { eventApi } from "@/api/event.api";
@@ -64,6 +65,7 @@ export default function TicketsPage() {
       <div className="space-y-4">
         <Title title="Tickets y accesos">{""}</Title>
         <PendingPurchases />
+        <AssistantInline />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
           {Array.from({ length: 4 }).map((_, i) => (
             <TicketSkeleton key={i} />
@@ -77,6 +79,7 @@ export default function TicketsPage() {
     <div className="space-y-4">
       <Title title="Tickets y accesos">{""}</Title>
       <PendingPurchases />
+      <AssistantInline />
       <p>Error al cargar los tickets.</p>
     </div>
   );
@@ -91,6 +94,7 @@ export default function TicketsPage() {
       </div>
 
       <PendingPurchases />
+      <AssistantInline />
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4">
 

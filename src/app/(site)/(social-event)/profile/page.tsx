@@ -1,5 +1,6 @@
 "use client";
 
+import { AssistantInline } from "@/components/assistant/AssistantInline";
 import { ProfileView } from "@/components";
 import { useAuthStore } from "@/store/auth/authStore";
 
@@ -8,5 +9,5 @@ export default function ProfilePage() {
 
   if (!user) return null;
 
-  return <ProfileView profile={user} isOwnProfile />;
+  return <><ProfileView profile={user} isOwnProfile /><AssistantInline className="mt-5" /></>;
 }

@@ -1,5 +1,5 @@
 type Consent = "granted" | "denied";
-type CatalogEvent = "catalog_event_selected" | "catalog_event_opened";
+type CatalogEvent = "catalog_event_selected" | "catalog_event_opened" | "assistant_opened" | "assistant_reply_received" | "assistant_event_opened";
 type ClaritySDK = typeof import("@microsoft/clarity").default;
 
 export const clarityProjectId = process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID?.trim();

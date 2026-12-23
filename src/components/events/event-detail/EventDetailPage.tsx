@@ -1,7 +1,8 @@
 'use client';
 
 import { isTableTicket } from "@/utils/table-ticket";
-import { getPublicTicketPrice } from "@/utils/ticket-sale-price";
+import { AssistantInline } from "@/components/assistant/AssistantInline";
+import { getPublicTicketPrice, isTicketOnSale } from "@/utils/ticket-sale-price";
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -72,12 +73,14 @@ const getPriceLabel = (event: Event) => {
     return "Entrada gratuita";
   }
 
-  if (event.eventTicketTypes.length === 1) {
-    return `${event.eventTicketTypes[0].name} - $${currencyFormat(getPublicTicketPrice(event.eventTicketTypes[0]))} ${event.currency} · IVA incluido`;
+  const available = event.eventTicketTypes.filter(ticket => isTicketOnSale(ticket));
+  if (event.pastEventArchive || new Date(event.eventDate).getTime() <= Date.now() || !available.length) return "Entradas no disponibles";
+  if (available.length === 1) {
+    return `${available[0].name} - $${currencyFormat(getPublicTicketPrice(available[0]))} ${event.currency === "USA" ? "USD" : event.currency} · IVA incluido`;
   }
 
-  const cheapestTicket = Math.min(...event.eventTicketTypes.map(getPublicTicketPrice));
-  return `Tickets desde $${currencyFormat(cheapestTicket)} ${event.currency} · IVA incluido`;
+  const cheapestTicket = Math.min(...available.map(getPublicTicketPrice));
+  return `Tickets desde $${currencyFormat(cheapestTicket)} ${event.currency === "USA" ? "USD" : event.currency} · IVA incluido`;
 };
 
 function EventLocationSection({ event }: { event: Event }) {
@@ -290,10 +293,13 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
   const canViewAttendees = user?.role === "publisher";
   const isConfirmed = event.hasPaid || assist;
   const hasEntry = Boolean(user && (event.hasPaid || (totalCost === 0 && isConfirmed)));
-  const isPastEvent = isArchive || new Date(event.eventDate).getTime() < Date.now();
-  const showMobilePurchase = totalCost > 0 && !isEventOwner && !isConfirmed && !isPastEvent;
+  const isPastEvent = isArchive || event.pastEventArchive || new Date(event.eventDate).getTime() <= Date.now();
+  const availableTickets = event.eventTicketTypes.filter(ticket => isTicketOnSale(ticket));
+  const canPurchase = availableTickets.length > 0;
+  const hasTicketTypes = event.eventTicketTypes.length > 0;
+  const showMobilePurchase = totalCost > 0 && canPurchase && !isEventOwner && !isConfirmed && !isPastEvent;
   const ticketPrices = showMobilePurchase
-    ? event.eventTicketTypes.map(ticket => getPublicTicketPrice(ticket))
+    ? availableTickets.map(ticket => getPublicTicketPrice(ticket))
     : [];
   const mobilePurchasePrice = showMobilePurchase
     ? [...new Set([Math.min(...ticketPrices), Math.max(...ticketPrices)])]
@@ -648,7 +654,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                             <div className="space-y-1" key={ticket.id}>
                               <p className="break-words text-sm text-muted-foreground">
                                 <span className="font-medium text-foreground">{ticket.name}</span>
-                                {" · "}{ticket.price > 0 ? `$${currencyFormat(getPublicTicketPrice(ticket))}${isTableTicket(ticket) ? " por mesa" : ""}` : "Gratis"}{" · "}{ticket.quantity} disponibles
+                                {" · "}{getPublicTicketPrice(ticket) > 0 ? `$${currencyFormat(getPublicTicketPrice(ticket))}${isTableTicket(ticket) ? " por mesa" : ""}` : "Gratis"}{" · "}{isPastEvent || !isTicketOnSale(ticket) ? "No disponible" : `${ticket.quantity} disponibles`}
                                 {ticket.validUntil ? ` · Venta hasta ${formatDate(new Date(ticket.validUntil))}` : ""}
                               </p>
                               <TableTicketDetails ticket={ticket} />
@@ -658,6 +664,8 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                       )}
                     </div>
 
+                    {!showPaymentModal && !isPastEvent && event.slug && <AssistantInline key={event.slug} eventSlug={event.slug} />}
+
                     <div className="space-y-3">
                       {!isEventOwner && !hasEntry && (
                         <div className={showMobilePurchase ? "hidden md:block" : undefined}>
@@ -665,7 +673,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                             size="lg"
                             className={`h-12 w-full rounded-full bg-foreground text-background hover:bg-foreground/90 ${totalCost > 0 ? "brand-button-motion" : ""}`}
                             onClick={handleAttendance}
-                            disabled={isConfirmed || isPastEvent || isSubmittingAttendance}
+                            disabled={isConfirmed || isPastEvent || isSubmittingAttendance || (hasTicketTypes && !canPurchase)}
                           >
                             {isSubmittingAttendance ? (
                               <>
@@ -702,7 +710,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                           <Button asChild variant="outline" className="min-h-11 w-full rounded-full border-neutral-700 bg-transparent text-white hover:bg-neutral-800 hover:text-white">
                             <Link href={accessUrl}>Ver mis entradas</Link>
                           </Button>
-                          {totalCost > 0 && !isPastEvent && event.eventTicketTypes.some(ticket => ticket.quantity > 0 && (!ticket.validUntil || new Date(ticket.validUntil) > new Date())) && (
+                          {totalCost > 0 && !isPastEvent && canPurchase && (
                             <Button type="button" variant="outline" onClick={handleAttendance} className="min-h-11 w-full rounded-full border-neutral-700 bg-transparent text-white hover:bg-neutral-800 hover:text-white">
                               Comprar más entradas
                             </Button>
@@ -744,7 +752,7 @@ export function EventDetailPage({ event, archiveDateLabel }: Props) {
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <span>Estado del evento</span>
                       <span className="font-medium text-foreground">
-                        {isPastEvent ? "Finalizado" : isConfirmed ? "Tu cupo está listo" : "Inscripción abierta"}
+                        {isPastEvent ? "Finalizado" : isConfirmed ? "Tu cupo está listo" : hasTicketTypes && !canPurchase ? "Entradas no disponibles" : "Inscripción abierta"}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
