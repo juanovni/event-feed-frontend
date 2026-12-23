@@ -72,3 +72,14 @@ No se emitió un QR real: la exclusión de esas pantallas y del proveedor extern
 | Móvil 390×844 | PASS: se conserva la capa del Dialog modal, misma opacidad, panel legible y una sola capa. |
 
 Playwright comprobó que al cerrar se elimina la capa del DOM en ambos tamaños. Se reutiliza `modal-backdrop` de los estilos de marca; la entrada tiene transición y respeta la preferencia de movimiento reducido. TypeScript: PASS. Evidencias locales `output/playwright/assistant-opacity/assistant-1440.png` y `assistant-390.png`. El catálogo se simuló con respuestas vacías, sin datos reales ni conexiones externas.
+
+## Ajuste de posición del asistente en Explorar
+
+Se validó la posición actual en Chromium mediante Playwright sobre una copia temporal del frontend, con la ruta `/explorar` y respuestas de catálogo simuladas en localhost. Se midieron los límites del botón y del diálogo abierto respecto al borde derecho del viewport, se comprobó la opacidad del fondo y se cerró el diálogo para verificar que el botón volviera a mostrarse.
+
+| Vista | Margen derecho del botón | Margen derecho del panel abierto | Ancho del panel | Opacidad | Cierre |
+|---|---:|---:|---:|---|---|
+| Escritorio 1440 × 900 | 20 px | 20 px | 384 px | rgba(0, 0, 0, 0.4) | PASS |
+| Móvil 390 × 844 | 16 px | 0 px | 390 px | rgba(0, 0, 0, 0.4) | PASS |
+
+Resultado: **2/2 PASS**. TypeScript frontend y diff de Git sin errores. La validación permite confirmar la geometría, apertura, opacidad y cierre del asistente. Se utilizó un catálogo simulado y no se ejercitó la consulta al backend en esta prueba visual. El navegador y el servidor temporales se cerraron; los scripts de prueba y datos simulados se conservan fuera de Git.

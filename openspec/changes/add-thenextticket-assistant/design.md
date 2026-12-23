@@ -14,7 +14,7 @@ El análisis previo con Playwright y Form CRO verificó Home, Explorar, detalle,
 
 Ventana inferior derecha no modal en Home y Explorar, plegable y cerrable. Cabecera «TheNextTicket Assistant» con icono, minimizar, cerrar y reiniciar (confirmar si hay conversación); conversación desplazable con `brand-scrollbar` y campo enviar. Fondo negro, tarjetas gris oscuro, borde neutro, texto blanco y burbuja del visitante lima con texto oscuro; usar `Button`, `Badge`, `Dialog`, `brand-button` y `brand-button-motion` cuando corresponda. Reutilizar las utilidades de fecha, lugar y precio y componentes de tarjeta existentes. Las tarjetas incluyen imagen, título, fecha/lugar, precio final, disponibilidad y «Ver evento». Preguntas rápidas de 2–4 opciones sin abrirse automáticamente.
 
-En móvil bottom sheet adaptado a teclado, altura y área segura. En detalle ayuda inline junto a condiciones, nunca sobre la barra de compra. En checkout ocultar launcher, usar ayuda a petición sin añadir modal simultáneo ni pasos; en confirmación y Mis entradas usar CTA contextual. En pantalla QR y proveedor externo ocultar el asistente. Perfil contiene ayuda discreta. En Explorar, la ventana no cubre la vista previa ni el CTA; el usuario puede cerrarla en cualquier momento.
+En móvil bottom sheet adaptado a teclado, altura y área segura. En detalle ayuda inline junto a condiciones, nunca sobre la barra de compra. En checkout ocultar launcher, usar ayuda a petición sin añadir modal simultáneo ni pasos; en confirmación y Mis entradas usar CTA contextual. En pantalla QR y proveedor externo ocultar el asistente. Perfil contiene ayuda discreta. En Explorar, el botón y la ventana se sitúan en la esquina inferior derecha; durante la conversación, el panel puede superponerse a la vista previa y se puede cerrar o minimizar para acceder de nuevo a ella.
 
 ### Sesión y consultas
 
@@ -79,3 +79,7 @@ El usuario confirmó la prueba manual local de fase 3. No se proporcionaron paso
 El contrato de web permanece compatible. El asistente puede interpretar expresiones públicas ambiguas y solicitar ciudad o presupuesto faltante cuando el clasificador está habilitado. El navegador no contiene credenciales ni accede al proveedor; el backend obtiene los importes y la disponibilidad oficiales. La evidencia de QA y la configuración opt-in se registran en `qa-phase-4.md` de backend.
 
 La repetición en QA real del clasificador corrigió el vocabulario regional y amplió el margen del backend a 5,5 segundos, dentro del timeout web existente de 6,5 segundos. GPT-6 Luna superó R401–R410 y la regresión simulada F401–F411. El desglose de tokens, latencia y costos se encuentra en el QA de la propuesta backend.
+
+## Ajuste de posición del asistente en Explorar
+
+El botón flotante y el panel de escritorio comparten la alineación inferior derecha de Home. En móvil el botón conserva su margen derecho y la ventana utiliza todo el ancho. El efecto de opacidad y los controles de cierre se mantienen. Las nuevas pruebas de navegador y sus mediciones constan en `qa-phase-1.md`, sección Ajuste de posición.

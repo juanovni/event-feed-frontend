@@ -8,6 +8,10 @@ El frontend SHALL presentar un asistente accesible con la identidad visual del s
 - **WHEN** el visitante abre el asistente en Home o Explorar a 360, 390, 768 o 1440 px
 - **THEN** puede interactuar, cerrar y recuperar el foco sin desbordamiento horizontal, con acceso conservado a los controles de navegación y compra
 
+#### Scenario: Posición del asistente en Explorar
+- **WHEN** el visitante accede a Explorar y abre el asistente
+- **THEN** el botón y la ventana se alinean al borde inferior derecho en escritorio; en móvil el botón se mantiene a la derecha y la ventana ocupa el ancho completo, conservando la opacidad y el control de cierre
+
 #### Scenario: Contexto de compra y QR
 - **WHEN** el usuario abre un detalle, checkout o entrada con QR
 - **THEN** la ayuda contextual de detalle y checkout respeta el CTA y no añade pasos ni un segundo modal, y el launcher no aparece en la vista del QR o proveedor externo
