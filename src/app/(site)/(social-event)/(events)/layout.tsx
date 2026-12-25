@@ -18,7 +18,7 @@ export default function EventsLayout({
 
         {/* Columna de sugerencias */}
         {signedIn && <aside className="hidden lg:block w-80">
-          <div className="sticky top-6 space-y-6">
+          <div className="sticky top-24 space-y-6">
             <section>
               <UserSuggestions />
             </section>

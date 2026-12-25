@@ -10,6 +10,7 @@ import {
   Compass,
   ClipboardCheck,
   CalendarDays,
+  Headphones,
   House,
   Landmark,
   LogIn,
@@ -83,6 +84,7 @@ export const Sidebar = () => {
     ...(user?.role === "publisher" ? [{ label: "Mis eventos", path: "/my-events", icon: <CalendarDays /> }] : []),
     ...(user?.role === "admin" ? [{ label: "Organizadores", path: "/admin/organizers", icon: <UserRoundCog /> }] : []),
     ...(user?.role === "admin" ? [{ label: "Liquidaciones", path: "/admin/settlements", icon: <TicketCheckIcon /> }] : []),
+    ...(user ? [{ label: isAdmin ? "Atención al cliente" : "Mis casos", path: isAdmin ? "/admin/soporte" : "/soporte", icon: <Headphones /> }] : []),
     ...(isAdmin ? [{ label: "Configuración", path: "/admin/settings", icon: <Settings /> }] : []),
     ...(user?.role === "publisher" ? [{ label: "Mis ventas", path: "/sales", icon: <TicketCheckIcon /> }] : []),
     ...(smartPayAllowed ? [{ label: "SmartPay", path: "/smartpay", icon: <Landmark /> }] : []),
@@ -94,11 +96,6 @@ export const Sidebar = () => {
       path: '/nearby',
       icon: <MapPin />
     }] : []),
-   /*  {
-      label: 'Notificaciones',
-      path: '/notifications',
-      icon: <Bell />,
-    }, */
     ...(!isAdmin && user?.role !== 'publisher' ? [{
       label: 'Tickets',
       path: user ? '/tickets' : getLoginHref('/tickets'),

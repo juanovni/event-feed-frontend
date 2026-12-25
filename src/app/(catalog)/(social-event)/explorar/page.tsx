@@ -1,26 +1,20 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { CalendarDays, MapPin, Search } from "lucide-react";
+import { CalendarDays, MapPin } from "lucide-react";
 import { trackCatalogEvent } from "@/components/analytics/clarity-consent";
 import { EventGridItem } from "@/components/events/event-grid/EventGridItem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useEvents } from "@/hooks/event/useEvent";
 import type { Event } from "@/interfaces/event.interface";
 import { useAuthStore } from "@/store/auth/authStore";
 import { formatEventPlace } from "@/utils/event-location";
 
-const eventDate = new Intl.DateTimeFormat("es-EC", {
-  day: "numeric",
-  month: "short",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: "America/Guayaquil",
-});
+import { eventDate, matchesCatalogSearch, normalizeSearch } from "@/utils/catalog-search";
 
 const desktopQuery = "(min-width: 64rem)";
 
@@ -32,10 +26,6 @@ function subscribeToLayout(onChange: () => void) {
 
 function isDesktopLayout() {
   return window.matchMedia(desktopQuery).matches;
-}
-
-function normalizeSearch(value: string) {
-  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-EC");
 }
 
 function ExploreCard({ event, selected, onSelect }: { event: Event; selected: boolean; onSelect: () => void }) {
@@ -73,11 +63,15 @@ function ExploreCard({ event, selected, onSelect }: { event: Event; selected: bo
 }
 
 export default function ExplorePage() {
+  return <Suspense fallback={<p role="status">Cargando eventos…</p>}><ExploreResults /></Suspense>;
+}
+
+function ExploreResults() {
   const { data, isLoading, isError, refetch } = useEvents();
   const events: Event[] | undefined = data;
   const signedIn = useAuthStore(state => Boolean(state.user));
   const [category, setCategory] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const search = useSearchParams().get("q") ?? "";
   const [selectedId, setSelectedId] = useState<string>();
   const desktop = useSyncExternalStore(subscribeToLayout, isDesktopLayout, () => true);
 
@@ -90,8 +84,7 @@ export default function ExplorePage() {
     const query = normalizeSearch(search.trim());
     return events?.filter(event => (
       (!category || event.category === category) &&
-      (!query || [event.title, event.city, event.venue, event.location, event.user.name, event.user.username]
-        .some(value => value && normalizeSearch(value).includes(query)))
+      matchesCatalogSearch(event, query)
     )) ?? [];
   }, [events, category, search]);
 
@@ -104,26 +97,16 @@ export default function ExplorePage() {
   }
 
   function resetFilters() {
-    setSearch("");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("q");
+    window.history.replaceState(null, "", url);
     setCategory(null);
   }
 
   return (
-    <div className="w-full space-y-6 px-2 pb-12 pt-14 md:px-0 md:pt-0">
+    <div className="w-full space-y-6 px-2 pb-12 pt-3 md:px-0 md:pt-0">
       <header className="space-y-3">
         <h1 className="text-2xl font-bold md:text-3xl">Busca tus eventos</h1>
-        <label htmlFor="explore-search" className="sr-only">Buscar eventos por nombre, organizador, ciudad o lugar</label>
-        <div className="relative w-full">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            id="explore-search"
-            type="search"
-            placeholder="Busca por evento, organizador o lugar"
-            value={search}
-            onChange={event => setSearch(event.target.value)}
-            className="pl-9 focus-visible:ring-[var(--brand-accent)]"
-          />
-        </div>
         <div role="group" aria-label="Filtrar por categoría" className="flex flex-wrap gap-2">
           {[null, ...categories].map(name => (
             <Button
@@ -134,7 +117,7 @@ export default function ExplorePage() {
               onClick={() => setCategory(name)}
               className={`min-h-10 rounded-full focus-visible:ring-[var(--brand-accent)] ${
                 category === name
-                  ? "brand-button"
+                  ? "brand-button brand-button-motion"
                   : "border-neutral-700 bg-black text-neutral-200 hover:border-neutral-400"
               }`}
             >
@@ -188,8 +171,8 @@ export default function ExplorePage() {
             )}
 
             {desktop && selectedEvent && (
-              <aside id="explore-event-detail" aria-label={selectedEvent.title} className="sticky top-6 hidden min-w-0 lg:block">
-                <div key={selectedEvent.id} className="brand-scrollbar rounded-2xl lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto">
+              <aside id="explore-event-detail" aria-label={selectedEvent.title} className="sticky top-24 hidden min-w-0 lg:block">
+                <div key={selectedEvent.id} className="brand-scrollbar rounded-2xl lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
                   <EventGridItem event={selectedEvent} variant="preview" />
                 </div>
               </aside>
