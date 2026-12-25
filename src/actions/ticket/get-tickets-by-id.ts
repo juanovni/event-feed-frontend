@@ -6,8 +6,7 @@ export const getTicketById = async (ticketId: string) => {
 
     return data;
 
-  } catch (error) {
-    console.log(error)
+  } catch {
 
     throw new Error("No se pudo consultar el ticket");
   }

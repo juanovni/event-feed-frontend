@@ -1,80 +1,53 @@
 "use client";
 
-import { useEffect } from "react";
-import { io, Socket } from "socket.io-client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { io } from "socket.io-client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useNotificationStore } from "@/store";
+import { eventApi } from "@/api/event.api";
+import { useAuthStore } from "@/store/auth/authStore";
 
-// Define un tipo claro para las notificaciones
-interface NotificationData {
-  id: string;
-  title: string;
-  message: string;
-  createdAt?: string;
-  [key: string]: unknown; // permite campos adicionales
+export type Notice = {
+  id: string; title: string; message: string; type: string; createdAt: string;
+  isRead: boolean; href: string | null;
+};
+type Inbox = { items: Notice[]; unread: number; more: boolean };
+
+export function useInbox(page = 0) {
+  const userId = useAuthStore(s => s.user?.id);
+  const active = useAuthStore(s => !!s.accessToken);
+  return useQuery({
+    queryKey: ["notifications", userId, page],
+    queryFn: async ({ signal }) => (await eventApi.get<Inbox>("/notifications/inbox", { params: { page }, signal })).data,
+    enabled: !!userId && active, gcTime: 0, staleTime: 10000, refetchInterval: 20000, retry: false,
+  });
 }
 
-let socket: Socket | null = null;
-
-export function useNotifications(userId?: string, token?: string) {
-  const queryClient = useQueryClient();
-  const { addNotification } = useNotificationStore();
-
+// One listener per signed-in layout. Polling also covers scheduled notices and reconnects.
+export function useNotifications() {
+  const client = useQueryClient();
+  const userId = useAuthStore(s => s.user?.id);
+  const token = useAuthStore(s => s.accessToken);
+  const inbox = useInbox();
+  const latest = useRef<{ userId: string; id?: string } | null>(null);
   useEffect(() => {
-    if (!userId) return;
-
-    // Evita múltiples conexiones
-    if (!socket) {
-      socket = io(process.env.NEXT_PUBLIC_SOCKET_URL ?? "", {
-        auth: token ? { token } : undefined,
-        transports: ["websocket"],
-      });
+    const url = process.env.NEXT_PUBLIC_SOCKET_URL;
+    if (!userId || !token || !url) return;
+    const socket = io(url, { auth: { token }, transports: ["websocket"] });
+    const refresh = () => void client.invalidateQueries({ queryKey: ["notifications", userId] });
+    socket.on("notification:new", refresh);
+    socket.on("notification:updated", refresh);
+    return () => { socket.disconnect(); };
+  }, [client, userId, token]);
+  useEffect(() => {
+    if (!userId || !token) { latest.current = null; return; }
+    if (!inbox.data) return;
+    const first = inbox.data.items[0];
+    const previous = latest.current;
+    latest.current = { userId, id: first?.id };
+    if (first && !first.isRead && previous?.userId === userId && previous.id !== first.id) {
+      toast(first.title, { id: first.id, action: { label: "Ver avisos", onClick: () => window.location.assign("/notifications") } });
     }
-
-    socket.connect();
-
-    socket.on("connect", () => {
-      console.log("🔌 Socket conectado:", socket?.id);
-      socket?.emit("join_user", userId);
-    });
-
-    // ✅ Escucha nuevas notificaciones (sin any)
-    socket.on("notification:new", (notification: NotificationData) => {
-      queryClient.setQueryData<NotificationData[]>(
-        ["notifications", userId],
-        (old = []) => {
-          const exists = old.some((n) => n.id === notification.id);
-          if (exists) return old;
-          return [notification, ...old];
-        }
-      );
-
-      // ✅ Actualiza contador global (Zustand)
-      addNotification(notification);
-
-      // ✅ Muestra toast visual (Sonner)
-      toast(notification.title, {
-        description: notification.message,
-        action: {
-          label: "Ver",
-          onClick: () => (window.location.href = "/notifications"),
-        },
-      });
-    });
-
-    socket.on(
-      "notification:count",
-      (payload: { userId: number; count: number }) => {
-        queryClient.setQueryData(["notifications_count", userId], payload.count);
-      }
-    );
-
-    return () => {
-      socket?.emit("leave_user", userId);
-      // No desconectes si compartes el socket globalmente
-    };
-  }, [userId, token, queryClient, addNotification]);
-
-  return {};
+  }, [inbox.data, userId, token]);
+  return token ? inbox.data?.unread ?? 0 : 0;
 }

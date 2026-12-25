@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { AssistantAction, AssistantEvent, AssistantReply } from "@/interfaces/assistant.interface";
+import { useInbox } from "@/hooks/notification/useNotifications";
 import { useAuthStore } from "@/store/auth/authStore";
 import { currencyFormat, formatDate, formatTime } from "@/utils";
 import { formatEventPlace } from "@/utils/event-location";
@@ -170,10 +171,13 @@ export function AssistantChat({ conversation, eventSlug, checkout = false, gener
   onNavigate?: () => void;
 }) {
   const [input, setInput] = useState("");
+  const [showNotices, setShowNotices] = useState(false);
+  const [support, setSupport] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const signedIn = useAuthStore(state => Boolean(state.user && state.accessToken));
+  const inbox = useInbox();
   const lastReply = conversation.messages.at(-1);
   const suggestions = lastReply?.reply?.suggestions ?? (!conversation.messages.length ? checkout ? checkoutSuggestions : eventSlug ? eventSuggestions : signedIn ? signedInSuggestions : generalHelp ? genericSuggestions : defaultSuggestions : []);
   useEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, [conversation.messages, conversation.pending]);
@@ -181,6 +185,14 @@ export function AssistantChat({ conversation, eventSlug, checkout = false, gener
   function submit(message: string) {
     if (!message.trim() || conversation.pending) return;
     setInput("");
+    const notices = /^(?:(?:ver|consultar) )?(?:mis )?(?:avisos|notificaciones|alertas)[.!?]*$/i.test(message.trim());
+    setShowNotices(notices);
+    if (notices) { setSupport(false); return; }
+    if (/^(?:asesor|soporte|nuevo caso)\s*:/i.test(message.trim()) || /^(?:(?:quiero|necesito) )?(?:soporte|asesor|ayuda humana|atenci[oó]n al cliente|hablar con (?:un )?(?:asesor|agente|humano)|mis casos|(?:abrir|crear|consultar) (?:un |mi )?caso)[.!?]*$/i.test(message.trim())) {
+      setSupport(true);
+      return;
+    }
+    setSupport(false);
     void conversation.send(message);
   }
 
@@ -229,7 +241,22 @@ export function AssistantChat({ conversation, eventSlug, checkout = false, gener
           <Input ref={inputRef} id={inputId} value={input} onChange={event => setInput(event.target.value)} placeholder="Escribe tu consulta…" maxLength={180} autoComplete="off" className="h-11 rounded-xl bg-neutral-900 text-base md:text-sm" />
           <Button type="submit" size="icon" aria-label="Enviar consulta" disabled={!input.trim() || conversation.pending} className="brand-button brand-button-motion size-11 rounded-xl"><Send aria-hidden="true" /></Button>
         </div>
-        <p className="text-[11px] leading-tight text-muted-foreground">No compartas datos personales, bancarios ni códigos.</p>
+        {support && <p role="status" className="text-xs">Abre un caso para que un asesor te responda en Mis casos. Solo se enviará lo que escribas allí.</p>}
+        {(signedIn || showNotices) && <Button asChild variant="outline" size="sm" className="w-full justify-between">
+          <Link href={signedIn ? "/notifications" : getLoginHref("/notifications")} onClick={onNavigate}>
+            Mis avisos
+            {signedIn && !!inbox.data?.unread && <Badge variant="outline">{inbox.data.unread} sin leer</Badge>}
+          </Link>
+        </Button>}
+        {showNotices && <p role="status" className="text-xs">{signedIn
+          ? inbox.isError ? "No pude consultar tus avisos." : inbox.isPending ? "Consultando avisos…" : inbox.data.items[0]?.title || "No tienes avisos."
+          : "Inicia sesión para consultar tus avisos."}</p>}
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] leading-tight text-muted-foreground">No compartas datos personales, bancarios ni códigos.</p>
+          <Button asChild size="sm" variant="outline" onClick={onNavigate}>
+            <Link href={signedIn ? "/soporte" : getLoginHref("/soporte")}>{support ? "Abrir mis casos" : "Hablar con asesor"}</Link>
+          </Button>
+        </div>
       </form>
     </div>
   );

@@ -281,3 +281,50 @@
 .social-theme .qr-scan-surface { background-color: #fff; }
 .social-theme .hover\:bg-gray-50:hover,
 .social-theme .hover\:bg-gray-100:hover { background-color: #262626; }
+
+/* El menú móvil está fuera del encabezado, en el Sidebar. */
+@media (width < 64rem) {
+  .social-header-row {
+    --search-motion: 260ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  .social-header-row > form {
+    max-width: min(36rem, 100%);
+  }
+
+  .social-header-row:has([data-catalog-expanded="true"]) {
+    padding-inline: 0.5rem;
+    column-gap: 0;
+  }
+
+  .social-header-row > [data-catalog-expanded="true"] {
+    max-width: 100%;
+    padding-left: 2.75rem;
+  }
+
+  .social-header-row:has([data-catalog-expanded="true"]) > :not(form) {
+    width: 0;
+  }
+
+  .social-header-row:has([data-catalog-expanded="true"]) > :not(form),
+  main.social-theme:has([data-catalog-expanded="true"]) > button[aria-controls="main-sidebar"] {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  .social-header-row {
+    transition: padding-inline var(--search-motion), column-gap var(--search-motion);
+  }
+
+  .social-header-row > form {
+    transition: max-width var(--search-motion), padding-left var(--search-motion), border-color 160ms;
+  }
+
+  .social-header-row > :not(form),
+  main.social-theme > button[aria-controls="main-sidebar"] {
+    transition: width var(--search-motion, 260ms ease-out), opacity 120ms, visibility 120ms;
+  }
+}
