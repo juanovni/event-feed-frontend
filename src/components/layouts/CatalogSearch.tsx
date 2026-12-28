@@ -79,7 +79,7 @@ export function CatalogSearch() {
           collapse(event.currentTarget);
         }
       }}
-      className="relative flex h-11 min-w-0 max-w-xl flex-1 items-center gap-1 rounded-full border border-neutral-800 bg-neutral-950 p-1 pl-3 focus-within:border-[var(--brand-accent)] sm:h-12 sm:gap-3 sm:pl-11 lg:pl-4"
+      className="relative flex h-11 min-w-0 max-w-xl flex-1 items-center gap-1 rounded-full border border-neutral-800 bg-neutral-950 p-1 pl-3 focus-within:border-[var(--brand-accent)] sm:h-12 sm:gap-3 lg:pl-4"
       onSubmit={event => {
         event.preventDefault();
         if (expanded) collapse(event.currentTarget);
@@ -99,11 +99,11 @@ export function CatalogSearch() {
           <ArrowLeft aria-hidden className="size-5" />
         </Button>
       )}
-      <Search aria-hidden className={`absolute left-4 hidden size-4 shrink-0 text-neutral-300 lg:static ${expanded ? "lg:block" : "sm:block"}`} />
+      <Search aria-hidden className="size-4 shrink-0 text-neutral-300" />
       <div className="relative min-w-0 flex-1">
         {!value && (
           <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center text-neutral-400 md:text-sm">
-            Buscar<span className="hidden min-[390px]:inline">&nbsp;eventos</span><span className="hidden sm:inline">, organizadores o lugares</span>
+            Buscar<span>&nbsp;eventos</span><span className="hidden sm:inline">, organizadores o lugares</span>
           </span>
         )}
         <Input type="search" id="explore-search" aria-label="Buscar eventos por nombre, organizador, ciudad o lugar"
