@@ -29,8 +29,8 @@ function AssistantWindow({ conversation }: { conversation: ReturnType<typeof use
   return (
     <Dialog open={open} onOpenChange={value => { setOpen(value); if (value) trackCatalogEvent("assistant_opened"); }} modal={!desktop}>
       <DialogTrigger asChild>
-        <Button type="button" aria-label="Abrir asistente de TheNextTicket" aria-expanded={open} className={`brand-button brand-button-motion fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 h-12 gap-2 rounded-full px-4 shadow-lg lg:bottom-5 lg:right-5 ${open ? "invisible pointer-events-none" : ""}`}>
-          <MessageCircle className="size-5" aria-hidden="true" /><span>Asistente</span>
+        <Button type="button" aria-label="Abrir asistente de TheNextTicket" aria-expanded={open} className={`brand-button brand-button-motion fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 size-12 gap-2 rounded-full p-0 shadow-lg lg:bottom-5 lg:right-5 lg:h-12 lg:w-auto lg:px-4 ${open ? "invisible pointer-events-none" : ""}`}>
+          <MessageCircle className="size-5" aria-hidden="true" /><span className="sr-only lg:not-sr-only">Asistente</span>
         </Button>
       </DialogTrigger>
       {desktop && (

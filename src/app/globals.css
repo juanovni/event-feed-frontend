@@ -302,6 +302,10 @@
     padding-left: 2.75rem;
   }
 
+  .social-header-row > form[data-catalog-expanded="true"] > svg {
+    display: none;
+  }
+
   .social-header-row:has([data-catalog-expanded="true"]) > :not(form) {
     width: 0;
   }
