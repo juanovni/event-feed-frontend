@@ -63,7 +63,7 @@ function Notifications({ signedIn }: { signedIn: boolean }) {
               <p className="mt-1 text-sm leading-5 text-neutral-400">Aquí aparecerán cambios de fecha, nuevos eventos y alertas de tus favoritos.</p>
             </div>
           )}
-        <Link href={signedIn ? "/soporte" : getLoginHref("/soporte")} onClick={() => setOpen(false)}
+        <Link href={signedIn ? "/notifications" : getLoginHref("/notifications")} onClick={() => setOpen(false)}
           className="flex items-center justify-center gap-2 border-t border-neutral-800 p-4 text-sm font-semibold text-[var(--brand-accent)] hover:underline">
           Ver todas las notificaciones <ArrowRight aria-hidden className="size-4" />
         </Link>
