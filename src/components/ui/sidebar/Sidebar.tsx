@@ -70,11 +70,15 @@ export const Sidebar = () => {
 
   const quickLinks = [
     { label: "Inicio", path: "/", href: "/", icon: House },
-    ...(!isAdmin ? [
+    ...(isAdmin ? [
+      { label: "Eventos", path: "/admin/event-reviews", href: "/admin/event-reviews", icon: ClipboardCheck },
+      { label: "Liquidaciones", path: "/admin/settlements", href: "/admin/settlements", icon: TicketCheckIcon },
+      { label: "Soporte", path: "/admin/soporte", href: "/admin/soporte", icon: Headphones },
+    ] : [
       { label: "Explorar", path: "/explorar", href: "/explorar", icon: Compass },
       { label: "Mapa", path: "/nearby", href: "/nearby", icon: MapPin },
       { label: "Tickets", path: "/tickets", href: user ? "/tickets" : getLoginHref("/tickets"), icon: TicketCheckIcon },
-    ] : []),
+    ]),
     { label: "Perfil", path: "/profile", href: user ? `/profile/${user.id}` : getLoginHref("/profile"), icon: UserPlus },
   ];
 
@@ -125,7 +129,7 @@ export const Sidebar = () => {
         <Menu className="size-5" aria-hidden="true" />
       </Button>
 
-      <nav aria-label="Accesos rápidos" className={`fixed inset-x-0 bottom-0 z-30 grid ${isAdmin ? "grid-cols-2" : "grid-cols-5"} lg:hidden border-t border-neutral-800 bg-neutral-950 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]`}>
+      <nav aria-label="Accesos rápidos" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-neutral-800 bg-neutral-950 px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] lg:hidden">
         {quickLinks.map(({ label, path, href, icon: Icon }) => {
           const active = pathname === path || (path !== "/" && pathname.startsWith(`${path}/`))
             || (path === "/tickets" && pathname.startsWith("/ticket/"));
