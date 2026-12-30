@@ -14,13 +14,13 @@ export function PastEvents() {
         card: (
           <article className="overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950 transition-colors hover:border-[var(--brand-accent)]">
             <Link href={`/p/${slug}`} className="block h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--brand-accent)]">
-              <div className="relative aspect-square bg-neutral-900">
+              <div className="relative aspect-square overflow-hidden bg-neutral-900">
                 <Image
                   src={`/images/past-events/${image}.jpg`}
                   alt=""
                   fill
                   sizes="(min-width: 1440px) 25vw, (min-width: 1155px) 33vw, (min-width: 875px) 50vw, 85vw"
-                  className="object-cover"
+                  className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
                 />
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-4">

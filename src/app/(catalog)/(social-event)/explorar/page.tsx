@@ -41,7 +41,7 @@ function ExploreCard({ event, selected, onSelect }: { event: Event; selected: bo
     >
       <span className="relative grid aspect-[4/5] w-full place-items-center overflow-hidden bg-neutral-900">
         {event.mediaType === "image" && event.mediaUrl ? (
-          <Image src={event.mediaUrl} alt="" fill unoptimized className="object-cover" />
+          <Image src={event.mediaUrl} alt="" fill unoptimized className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105" />
         ) : (
           <CalendarDays className="size-8 text-neutral-500" aria-hidden="true" />
         )}

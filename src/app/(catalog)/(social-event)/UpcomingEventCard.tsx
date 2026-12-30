@@ -35,7 +35,7 @@ export function UpcomingEventCard({ event, saved, saveDisabled, onToggleSaved }:
           {event.mediaType === "image" && event.mediaUrl ? (
             // The event feed may include images from user-provided domains.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={event.mediaUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+            <img src={event.mediaUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105" />
           ) : (
             <CalendarDays className="size-10 text-neutral-500" aria-hidden="true" />
           )}

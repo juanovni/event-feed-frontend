@@ -12,6 +12,7 @@ import { eventApi } from "@/api/event.api";
 import { useForm, FormProvider } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { closeSearchableSelectOnEscape } from "@/components/ui/searchable-select";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EventDetailsStep } from "./EventDetailsStep";
@@ -232,7 +233,7 @@ export function CreateEventDialog({ open, onOpenChange, revision }: CreateEventD
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="overflow-hidden p-0 sm:max-w-xl">
+      <DialogContent className="overflow-hidden p-0 sm:max-w-xl" onEscapeKeyDown={closeSearchableSelectOnEscape}>
         <DialogHeader className="border-b px-2 py-2">
           <div className="grid min-h-8 grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center">
             {step > 1 && (
