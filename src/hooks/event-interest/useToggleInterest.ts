@@ -10,6 +10,8 @@ export const useToggleInterest = () => {
       console.log("Interés toggled, refrescando eventos...");
       queryClient.refetchQueries({ queryKey: ["event-by-slug"], exact: false });
       queryClient.refetchQueries({ queryKey: ["events"] });
+      queryClient.invalidateQueries({ queryKey: ["nearby-events"] });
+      queryClient.invalidateQueries({ queryKey: ["interested-events"] });
     },
   });
 };

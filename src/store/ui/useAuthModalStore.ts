@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { AuthAction, Event } from "@/interfaces";
 
 export interface AuthModalPayload {
-  event?: Event;
+  event?: Pick<Event, "id" | "slug"> & { user: Pick<Event["user"], "name" | "lastName" | "avatar"> };
   action?: AuthAction;
   redirectTo?: string;
   isPurchase?: boolean;

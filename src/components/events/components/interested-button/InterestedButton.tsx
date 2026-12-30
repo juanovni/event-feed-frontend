@@ -8,11 +8,12 @@ import { useRequireAuth, useToggleInterest } from "@/hooks";
 import { Button } from "@/components/ui/button";
 
 interface Props {
-  event: Event;
+  event: Pick<Event, "id" | "slug" | "isInterested"> & { user: Pick<Event["user"], "name" | "lastName" | "avatar"> };
   className?: string;
+  iconOnly?: boolean;
 }
 
-export const InterestedButton = ({ event, className }: Props) => {
+export const InterestedButton = ({ event, className, iconOnly = false }: Props) => {
   const { requireAuth } = useRequireAuth();
   const { mutate: toggleInterest } = useToggleInterest();
   const localInterest = useInterestStore((state) => state.interestOverrides[event.id]);
@@ -42,6 +43,7 @@ export const InterestedButton = ({ event, className }: Props) => {
   return (
     <Button
       type="button"
+      aria-label={iconOnly ? (isInterested ? "Interesado" : "Me interesa") : undefined}
       aria-pressed={isInterested}
       onClick={handleClick}
       className={cn(
@@ -49,6 +51,7 @@ export const InterestedButton = ({ event, className }: Props) => {
         isInterested
           ? "border border-black text-[var(--brand-accent)] hover:text-[var(--brand-accent)]"
           : "border-black/10",
+        iconOnly && "size-11 p-0 border-white/20 bg-black/75 text-white hover:border-[var(--brand-accent)] hover:bg-black! hover:text-[var(--brand-accent)]! aria-pressed:border-[var(--brand-accent)] aria-pressed:bg-black! aria-pressed:text-[var(--brand-accent)]!",
         className,
       )}
       variant={isInterested ? "secondary" : "outline"}
@@ -56,7 +59,7 @@ export const InterestedButton = ({ event, className }: Props) => {
       <ThumbsUp
         className={cn("h-4 w-4", isInterested && "fill-current")}
       />
-      <span>{isInterested ? "Interesado" : "Me interesa"}</span>
+      {!iconOnly && <span>{isInterested ? "Interesado" : "Me interesa"}</span>}
     </Button>
   )
 }

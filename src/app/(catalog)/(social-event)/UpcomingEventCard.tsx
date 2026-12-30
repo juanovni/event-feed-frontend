@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { trackCatalogEvent } from "@/components/analytics/clarity-consent";
-import { Bookmark, CalendarDays, MapPin } from "lucide-react";
+import { CalendarDays, MapPin } from "lucide-react";
+import { InterestedButton } from "@/components/events/components/interested-button/InterestedButton";
 import { Badge } from "@/components/ui/badge";
 import type { Event } from "@/interfaces";
 import { formatEventPlace } from "@/utils/event-location";
@@ -13,12 +14,9 @@ const dateFormat = new Intl.DateTimeFormat("es-EC", {
 
 interface UpcomingEventCardProps {
   event: Event & { slug: string };
-  saved: boolean;
-  saveDisabled: boolean;
-  onToggleSaved: () => void;
 }
 
-export function UpcomingEventCard({ event, saved, saveDisabled, onToggleSaved }: UpcomingEventCardProps) {
+export function UpcomingEventCard({ event }: UpcomingEventCardProps) {
   const date = new Date(event.eventDate);
   const dateParts = dateFormat.formatToParts(date);
   const day = dateParts.find(part => part.type === "day")?.value;
@@ -56,24 +54,11 @@ export function UpcomingEventCard({ event, saved, saveDisabled, onToggleSaved }:
           </time>
         </div>
       </Link>
-      <button
-        type="button"
-        aria-label={`Guardar ${event.title}`}
-        aria-pressed={saved}
-        title={saved ? "Quitar de guardados" : "Guardar evento"}
-        disabled={saveDisabled}
-        onClick={onToggleSaved}
-        className={`absolute top-3 right-3 grid size-11 cursor-pointer place-items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-accent)] disabled:cursor-default disabled:opacity-60 ${saved
-          ? "border-transparent bg-[var(--brand-accent)]"
-          : "border-white/20 bg-black/75 text-white hover:border-[var(--brand-accent)] hover:text-[var(--brand-accent)]"}`}
-      >
-        <Bookmark
-          className="size-5"
-          stroke={saved ? "#070707" : "currentColor"}
-          fill={saved ? "#070707" : "none"}
-          aria-hidden="true"
-        />
-      </button>
+      <InterestedButton
+        event={event}
+        iconOnly
+        className="absolute top-3 right-3"
+      />
     </article>
   );
 }
