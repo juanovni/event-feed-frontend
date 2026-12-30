@@ -112,7 +112,7 @@ export const EventGridItem = ({ event, distanceKm, variant = "default" }: Props)
   return (
     <>
       <div className={isPreview
-        ? "overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950"
+        ? "relative overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950"
         : "bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow duration-300"}>
 
         {!isPreview && (
@@ -145,6 +145,10 @@ export const EventGridItem = ({ event, distanceKm, variant = "default" }: Props)
           className={isPreview ? "overflow-hidden bg-black" : "rounded-sm border bg-black"}
         />
 
+
+        {isPreview && (
+          <InterestedButton event={event} iconOnly className="absolute top-3 right-3" />
+        )}
 
         {/* Informations */}
         <EventInformation
@@ -198,7 +202,6 @@ export const EventGridItem = ({ event, distanceKm, variant = "default" }: Props)
               )}
             </Button>
           )}
-          {isPreview && secondaryActions}
         </div>
       </div>
 

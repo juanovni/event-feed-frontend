@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { CalendarDays, MapPin } from "lucide-react";
 import { trackCatalogEvent } from "@/components/analytics/clarity-consent";
+import { InterestedButton } from "@/components/events/components/interested-button/InterestedButton";
 import { EventGridItem } from "@/components/events/event-grid/EventGridItem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,35 +31,38 @@ function isDesktopLayout() {
 
 function ExploreCard({ event, selected, onSelect }: { event: Event; selected: boolean; onSelect: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      aria-controls="explore-event-detail"
-      className={`flex h-full w-full min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border bg-neutral-950 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-accent)] ${
-        selected ? "border-[var(--brand-accent)]" : "border-neutral-800 hover:border-neutral-500"
-      }`}
-    >
-      <span className="relative grid aspect-[4/5] w-full place-items-center overflow-hidden bg-neutral-900">
-        {event.mediaType === "image" && event.mediaUrl ? (
-          <Image src={event.mediaUrl} alt="" fill unoptimized className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105" />
-        ) : (
-          <CalendarDays className="size-8 text-neutral-500" aria-hidden="true" />
-        )}
-      </span>
-      <span className="flex flex-1 flex-col items-start gap-2 px-3 py-3 sm:px-4">
-        {event.category && <Badge variant="outline" className="max-w-full truncate">{event.category}</Badge>}
-        <span className="line-clamp-2 text-sm font-bold leading-snug text-white sm:text-base">{event.title}</span>
-        <span className="mt-auto flex items-start gap-1.5 text-xs text-neutral-300">
-          <CalendarDays className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-          {eventDate.format(new Date(event.eventDate))}
+    <div className="relative h-full">
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-pressed={selected}
+        aria-controls="explore-event-detail"
+        className={`flex h-full w-full min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border bg-neutral-950 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-accent)] ${
+          selected ? "border-[var(--brand-accent)]" : "border-neutral-800 hover:border-neutral-500"
+        }`}
+      >
+        <span className="relative grid aspect-[4/5] w-full place-items-center overflow-hidden bg-neutral-900">
+          {event.mediaType === "image" && event.mediaUrl ? (
+            <Image src={event.mediaUrl} alt="" fill unoptimized className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105" />
+          ) : (
+            <CalendarDays className="size-8 text-neutral-500" aria-hidden="true" />
+          )}
         </span>
-        <span className="flex items-start gap-1.5 text-xs text-neutral-300">
-          <MapPin className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-          <span className="line-clamp-2">{formatEventPlace(event)}</span>
+        <span className="flex flex-1 flex-col items-start gap-2 px-3 py-3 sm:px-4">
+          {event.category && <Badge variant="outline" className="max-w-full truncate">{event.category}</Badge>}
+          <span className="line-clamp-2 text-sm font-bold leading-snug text-white sm:text-base">{event.title}</span>
+          <span className="mt-auto flex items-start gap-1.5 text-xs text-neutral-300">
+            <CalendarDays className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+            {eventDate.format(new Date(event.eventDate))}
+          </span>
+          <span className="flex items-start gap-1.5 text-xs text-neutral-300">
+            <MapPin className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+            <span className="line-clamp-2">{formatEventPlace(event)}</span>
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+      <InterestedButton event={event} iconOnly className="absolute top-3 right-3" />
+    </div>
   );
 }
 
