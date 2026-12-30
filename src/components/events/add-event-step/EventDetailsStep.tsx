@@ -1,7 +1,9 @@
 "use client";
 
-import { useFormContext } from "react-hook-form";
+import { useState } from "react";
+import { Controller, useFormContext } from "react-hook-form";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,12 +18,30 @@ import { Category } from "@/interfaces";
 import { LocationInput } from "@/components/locations/LocationInput";
 import { MapPreview } from "@/components/locations/MapPreview";
 
+const ECUADOR_CITIES = [
+  "Ambato", "Azogues", "Babahoyo", "Bahía de Caráquez", "Cayambe", "Chone",
+  "Cuenca", "Daule", "Durán", "El Carmen", "Esmeraldas", "General Villamil Playas",
+  "Guaranda", "Guayaquil", "Ibarra", "La Libertad", "Latacunga", "Loja",
+  "Macas", "Machala", "Manta", "Milagro", "Nueva Loja", "Otavalo", "Portoviejo",
+  "Puerto Baquerizo Moreno", "Puerto Francisco de Orellana (El Coca)", "Puerto López",
+  "Puyo", "Quevedo", "Quito", "Riobamba", "Salinas", "Samborondón", "Santa Elena",
+  "Santo Domingo", "Tena", "Tulcán", "Zamora",
+];
+
+const OTHER_CITY = "__other_city__";
+const POPULAR_CITIES = ["Guayaquil", "Quito", "Cuenca", "Manta", "Ambato"];
+const CITY_OPTIONS = [...POPULAR_CITIES, ...ECUADOR_CITIES.filter(city => !POPULAR_CITIES.includes(city))]
+  .map(city => ({ value: city, label: city }));
+const OTHER_CITY_OPTION = { value: OTHER_CITY, label: "Otra ciudad" };
+
 interface Props {
   categories: Category[];
 }
 
 export function EventDetailsStep({ categories }: Props) {
-  const { register, setValue, watch } = useFormContext();
+  const { control, register, setValue, watch } = useFormContext();
+  const city = watch("city");
+  const [customCity, setCustomCity] = useState(() => Boolean(city && !ECUADOR_CITIES.includes(city)));
   const eventDate = watch("eventDate");
   const endDate = watch("endDate");
   const categoryId = watch("categoryId");
@@ -92,7 +112,48 @@ export function EventDetailsStep({ categories }: Props) {
         </div>
         <div className="space-y-2">
           <Label htmlFor="city">Ciudad *</Label>
-          <Input id="city" placeholder="Ej: Guayaquil" maxLength={120} {...register("city", { required: true, validate: requiredText, onChange: onAddressChange })} />
+          <Controller
+            name="city"
+            control={control}
+            rules={{ required: true, validate: requiredText, maxLength: 120 }}
+            render={({ field, fieldState }) => (
+              <>
+                <SearchableSelect
+                  id="city"
+                  options={CITY_OPTIONS}
+                  extraOption={OTHER_CITY_OPTION}
+                  required
+                  value={customCity ? OTHER_CITY : field.value || ""}
+                  inputRef={customCity ? undefined : field.ref}
+                  onBlur={field.onBlur}
+                  invalid={!customCity && fieldState.invalid}
+                  placeholder="Busca una ciudad"
+                  onChange={(value) => {
+                    const isCustom = value === OTHER_CITY;
+                    setCustomCity(isCustom);
+                    field.onChange(isCustom ? "" : value);
+                    onAddressChange();
+                  }}
+                />
+                {customCity && (
+                  <Input
+                    id="custom-city"
+                    aria-label="Otra ciudad"
+                    aria-invalid={fieldState.invalid}
+                    placeholder="Escribe la ciudad"
+                    maxLength={120}
+                    ref={field.ref}
+                    value={field.value || ""}
+                    onBlur={field.onBlur}
+                    onChange={(event) => {
+                      field.onChange(event.target.value);
+                      onAddressChange();
+                    }}
+                  />
+                )}
+              </>
+            )}
+          />
         </div>
       </div>
 
